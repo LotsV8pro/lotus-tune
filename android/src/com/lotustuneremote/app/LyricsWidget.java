@@ -116,8 +116,7 @@ public class LyricsWidget extends AppWidgetProvider
     /** Copia cacheada de files/lyrics.json (se reparsea si cambia). */
     private static final class Published
     {
-        long mtime = -1;
-        long length = -1;
+        String raw = "";
         String trackKey = "";
         String status = "";
         String plain = "";
@@ -129,8 +128,7 @@ public class LyricsWidget extends AppWidgetProvider
     /** Copia cacheada de files/lyrics-runtime.json. */
     private static final class Runtime
     {
-        long mtime = -1;
-        long length = -1;
+        String raw = "";
         String trackKey = "";
         double pos = 0;
         double offset = 0;
@@ -202,9 +200,11 @@ public class LyricsWidget extends AppWidgetProvider
     public void onReceive(Context context, Intent intent)
     {
         sCtx = context.getApplicationContext();
-        // Same path as the other widget: it leaves the action in the mailbox and
-        // repaints both.
-        PlayerWidget.dispatch(sCtx, intent.getAction());
+        // Same guard as PlayerWidget: exported receiver, private actions.
+        final String a = intent.getAction();
+        final boolean own = context.getPackageName().equals(intent.getPackage());
+        if (a != null && (own || "android.appwidget.action.APPWIDGET_UPDATE".equals(a)))
+            PlayerWidget.dispatch(sCtx, a);
         super.onReceive(context, intent);
     }
 
@@ -550,15 +550,22 @@ public class LyricsWidget extends AppWidgetProvider
     private static Published loadPublished(Context c)
     {
         File f = new File(c.getFilesDir(), "lyrics.json");
-        long mtime = f.lastModified();
-        long length = f.length();
         Published p = sPublished;
-        if (p != null && p.mtime == mtime && p.length == length)
-            return p;
         if (!f.isFile())
             return null;
+        // mtime+length is not enough: QSaveFile renames the file, so two
+        // different tracks can land on the same stamp and size (FAT has
+        // one-second mtime resolution). Compare the actual content instead.
+        final String raw;
         try {
-            JSONObject o = new JSONObject(readAll(f));
+            raw = readAll(f);
+        } catch (Throwable ignore) {
+            return p;
+        }
+        if (p != null && p.raw.equals(raw))
+            return p;
+        try {
+            JSONObject o = new JSONObject(raw);
             Published n = new Published();
             n.trackKey = o.optString("trackKey", "");
             n.status = o.optString("status", "");
@@ -579,8 +586,7 @@ public class LyricsWidget extends AppWidgetProvider
             }
             n.t = Arrays.copyOf(t, kept);
             n.text = Arrays.copyOf(text, kept);
-            n.mtime = mtime;
-            n.length = length;
+            n.raw = raw;
             sPublished = n;
             return n;
         } catch (Throwable ignore) {
@@ -593,15 +599,19 @@ public class LyricsWidget extends AppWidgetProvider
     private static Runtime loadRuntime(Context c)
     {
         File f = new File(c.getFilesDir(), "lyrics-runtime.json");
-        long mtime = f.lastModified();
-        long length = f.length();
         Runtime r = sRuntime;
-        if (r != null && r.mtime == mtime && r.length == length)
-            return r;
         if (!f.isFile())
             return null;
+        final String raw;
         try {
-            JSONObject o = new JSONObject(readAll(f));
+            raw = readAll(f);
+        } catch (Throwable ignore) {
+            return r;
+        }
+        if (r != null && r.raw.equals(raw))
+            return r;
+        try {
+            JSONObject o = new JSONObject(raw);
             Runtime n = new Runtime();
             n.trackKey = o.optString("trackKey", "");
             n.pos = o.optDouble("pos", 0);
@@ -612,8 +622,7 @@ public class LyricsWidget extends AppWidgetProvider
                 n.pos = 0;
             if (Double.isNaN(n.offset))
                 n.offset = 0;
-            n.mtime = mtime;
-            n.length = length;
+            n.raw = raw;
             sRuntime = n;
             return n;
         } catch (Throwable ignore) {

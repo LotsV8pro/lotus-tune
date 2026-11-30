@@ -114,7 +114,13 @@ public class PlayerWidget extends AppWidgetProvider
     public void onReceive(Context context, Intent intent)
     {
         sCtx = context.getApplicationContext();
-        dispatch(sCtx, intent.getAction());
+        // The receiver is exported for the system widget callbacks. Accept
+        // playback actions only from our own PendingIntents; a third-party
+        // app must not be able to skip tracks with a bare broadcast.
+        final String a = intent.getAction();
+        final boolean own = context.getPackageName().equals(intent.getPackage());
+        if (a != null && (own || "android.appwidget.action.APPWIDGET_UPDATE".equals(a)))
+            dispatch(sCtx, a);
         super.onReceive(context, intent);
     }
 
@@ -128,9 +134,23 @@ public class PlayerWidget extends AppWidgetProvider
         if (a == null)
             return;
         if (a.equals(ACTION_TOGGLE)) {
-            sPlaying = !sPlaying;      // respuesta inmediata en el widget
+            final boolean guessed = !sPlaying;
+            sPlaying = guessed;        // respuesta inmediata en el widget
             sAction = "TOGGLE";
-            sSeq++;
+            final int mySeq = ++sSeq;
+            // The C++ may be busy resolving and never consume the action.
+            // If it has not been picked up in 2 s, undo the guess so the
+            // widget does not show "pause" with the music stopped.
+            new android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (sSeq == mySeq && sAction.equals("TOGGLE")) {
+                            sPlaying = !guessed;
+                            render(c);
+                            LyricsWidget.render(c);
+                        }
+                    }
+                }, 2000);
         } else if (a.equals(ACTION_NEXT)) {
             sAction = "NEXT";
             sSeq++;

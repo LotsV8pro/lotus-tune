@@ -1566,8 +1566,7 @@ Item {
                     // intro may need a lot of seconds.
                     onPressedChanged: {
                         minusHold.armed = pressed
-                        if (pressed)
-                            minusHold.running = true
+                        minusHold.running = pressed
                     }
                 }
                 Timer {
@@ -1617,8 +1616,7 @@ Item {
                     // Holding it down repeats the change.
                     onPressedChanged: {
                         plusHold.armed = pressed
-                        if (pressed)
-                            plusHold.running = true
+                        plusHold.running = pressed
                     }
                 }
                 Timer {

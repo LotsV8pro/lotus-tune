@@ -519,6 +519,10 @@ def _collect_tracks(node, found, seen):
                 t = _track_of(renderer)
                 if t and t["id"] not in seen:
                     seen.add(t["id"])
+                    # Carry the renderer type: the artist field alone cannot
+                    # tell a song from a video and the old heuristic read a
+                    # fake "video" prefix out of it.
+                    t["_kind"] = key
                     found.append(t)
         for value in node.values():
             _collect_tracks(value, found, seen)
@@ -1215,7 +1219,13 @@ def _playable_row(renderer):
 def library():
     """Playlists guardadas/creadas del usuario."""
     for browse_id in LIBRARY_IDS:
-        data = browse(browse_id)
+        # The ids are alternatives: a transient failure of the first one
+        # must not abort the loop and leave "My lists" empty.
+        try:
+            data = browse(browse_id)
+        except Exception as exc:
+            print(f"browse {browse_id}: {exc}", file=sys.stderr)
+            continue
         found, seen = [], set()
         _collect(data, found, seen)
         if found:
@@ -1414,14 +1424,17 @@ def cmd_playlist(list_id):
 
 
 def cmd_search(query):
-    tracks = search(query)
+    # Fetch a wider window: the limit in search() is applied to the API order,
+    # which is arbitrary. Ranking first and cutting afterwards keeps the best
+    # matches instead of discarding them before they are scored.
+    tracks = search(query, limit=80)
     # The raw API mixes versions, podcasts and odd videos in an arbitrary
     # order. We reorder: song first, then video and anything else, and
     # within each type the one whose title is closest to the query wins -
     # that way "creep" returns Radiohead's first and not the cover of the
     # cousin who uploaded a live one. Ties: the API's order.
     tracks.sort(key=lambda e: _search_rank(e, query))
-    json.dump({"entries": tracks}, sys.stdout, ensure_ascii=False)
+    json.dump({"entries": tracks[:40]}, sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")
     return 0
 
@@ -1429,10 +1442,18 @@ def cmd_search(query):
 def _search_rank(e, query):
     ch = str(e.get("channel") or "")
     title = str(e.get("title") or "")
+    # Prefer the real renderer type. The fallback still handles cached
+    # entries collected before _kind was published.
+    kind = str(e.get("_kind") or "").lower()
     parts = [p.strip().lower() for p in ch.split("•")]
-    kind = parts[0] if parts and parts[0] else ""
-    typ = 0 if kind in ("canción", "cancion", "song") else \
-        1 if kind in ("vídeo", "video") else 2
+    label = parts[0] if parts and parts[0] else ""
+    if kind == "musicresponsivelistitemrenderer":
+        typ = 0
+    elif kind == "playlistvideorenderer":
+        typ = 1
+    else:
+        typ = 0 if label in ("canción", "cancion", "song") else \
+            1 if label in ("vídeo", "video") else 2
     nq = _norm(query)
     nt = _norm(title)
     nt_clean = _norm(_strip_parens(title))
@@ -1607,14 +1628,14 @@ def cmd_alternate(spec, duration=0.0):
 
 def cmd_rate(video_id, rating):
     resp = rate(video_id, rating)
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
 
 def cmd_addpl(playlist_id, video_id):
     resp = add_playlist_item(playlist_id, video_id)
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
@@ -1643,8 +1664,15 @@ def cmd_mergepl(source_id, target_id, limit=500):
     if not source_id or not target_id:
         print("uso: mergepl <sourceId> <targetId> [limit]", file=sys.stderr)
         return 2
-    src = playlist(source_id)
-    entries = src.get("entries", [])[:int(limit)]
+    try:
+        n = int(limit)
+    except (TypeError, ValueError):
+        print("mergepl: el límite debe ser un número", file=sys.stderr)
+        return 2
+    # playlist() returns the raw list of tracks; cmd_playlist() is the one
+    # that wraps it in {"entries": [...]}. Calling .get() on the list here
+    # made every merge fail with AttributeError.
+    entries = playlist(source_id)[:n]
     ids = [str(e.get("id", "")).split("|")[0] for e in entries]
     ids = [v for v in ids if v]
     if not ids:
@@ -1656,7 +1684,7 @@ def cmd_mergepl(source_id, target_id, limit=500):
 
 def cmd_rmpl(playlist_id, video_id, set_video_id):
     resp = remove_playlist_item(playlist_id, video_id, set_video_id)
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
@@ -1664,7 +1692,7 @@ def cmd_rmpl(playlist_id, video_id, set_video_id):
 def cmd_movepl(playlist_id, set_video_id, neighbor_set_video_id, before):
     resp = move_playlist_item(playlist_id, set_video_id, neighbor_set_video_id,
                               before)
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
@@ -1863,27 +1891,35 @@ def cmd_importliked(path, limit=0):
 
 def cmd_renamepl(list_id, title, privacy=None):
     resp = edit_playlist(list_id, title=title, privacy=privacy)
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
 
 def cmd_setplpriv(list_id, private):
     resp = edit_playlist(list_id, privacy="PRIVATE" if private else "PUBLIC")
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
 
 def cmd_deletepl(list_id):
     resp = delete_playlist(list_id)
-    json.dump({"status": resp.get("status", "ok")}, sys.stdout)
+    json.dump({"status": _status_of(resp)}, sys.stdout)
     sys.stdout.write("\n")
     return 0
 
 
 def _truthy(value):
     return str(value).strip().lower() in ("1", "true", "priv", "private", "privada")
+
+
+def _status_of(resp):
+    # The API sometimes answers 200 with null or a list. A plain .get() on
+    # that aborted the command with a traceback instead of a usable result.
+    if isinstance(resp, dict):
+        return str(resp.get("status", "ok"))
+    return "ok"
 
 
 def main():

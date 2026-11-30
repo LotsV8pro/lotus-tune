@@ -290,6 +290,17 @@ struct NetResult {
 #include <cstring>
 #endif
 
+// The desktop helper uses _truthy(), which accepts "1", "true", "priv",
+// "private" and "privada". C++ used to accept only "priv", so the app's
+// "1" created lists as public on Android.
+static bool isTruthyPrivacy(const QString &value)
+{
+    const QString v = value.trimmed().toLower();
+    return v == QLatin1String("1") || v == QLatin1String("true")
+        || v == QLatin1String("priv") || v == QLatin1String("private")
+        || v == QLatin1String("privada");
+}
+
 #ifdef Q_OS_ANDROID
 static bool g_sslDbg = false;
 static int ltm_verify_cb(int ok, X509_STORE_CTX *ctx)
@@ -3033,6 +3044,9 @@ int main(int argc, char *argv[])
             printObj(QJsonObject{
                 {QLatin1String("id"), rest.first()},
                 {QLatin1String("playlistId"), albumPlaylistId(rest.first())},
+                // The desktop helper also sends the titles, so a single that
+                // is already inside an album is not downloaded twice.
+                {QLatin1String("tracks"), albumTracks(rest.first())},
             });
             return 0;
         }
@@ -3122,10 +3136,7 @@ int main(int argc, char *argv[])
         if (cmd == QLatin1String("createpl")) {
             if (rest.isEmpty())
                 die(QStringLiteral("la lista necesita un nombre"));
-            const bool priv =
-                rest.size() > 1 && rest.at(1).compare(QLatin1String("priv"),
-                                                      Qt::CaseInsensitive)
-                                     == 0;
+            const bool priv = rest.size() > 1 && isTruthyPrivacy(rest.at(1));
             const NetResult resp = postAuth(
                 QStringLiteral("playlist/create"),
                 QJsonObject{{QLatin1String("title"), rest.first()},
@@ -3175,10 +3186,7 @@ int main(int argc, char *argv[])
                 {QLatin1String("playlistName"), rest.at(1)},
             });
             if (rest.size() > 2) {
-                const QString priv = rest.at(2);
-                const QString p =
-                    priv.compare(QLatin1String("priv"),
-                                 Qt::CaseInsensitive) == 0
+                const QString p = isTruthyPrivacy(rest.at(2))
                         ? QStringLiteral("PRIVATE")
                         : QStringLiteral("PUBLIC");
                 actions.append(QJsonObject{
@@ -3198,9 +3206,7 @@ int main(int argc, char *argv[])
         if (cmd == QLatin1String("setplpriv")) {
             if (rest.size() < 2)
                 die(QStringLiteral("uso: setplpriv <listId> <priv>"));
-            const QString p =
-                rest.at(1).compare(QLatin1String("priv"),
-                                   Qt::CaseInsensitive) == 0
+            const QString p = isTruthyPrivacy(rest.at(1))
                     ? QStringLiteral("PRIVATE")
                     : QStringLiteral("PUBLIC");
             QJsonArray actions;

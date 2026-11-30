@@ -72,9 +72,16 @@ if [ -f ./CMakeLists.txt ] && grep -q 'project(lotus-tune' ./CMakeLists.txt 2>/d
     fi
 elif [ "$CLONE_GIT" = 1 ] && command -v git >/dev/null 2>&1; then
     if [ -d "$SRC" ] && [ "$DO_PULL" = 1 ]; then
-        msg "actualizando copia existente en $SRC"
-        git -C "$SRC" fetch --depth=1 origin master
-        git -C "$SRC" reset --hard FETCH_HEAD
+        # Never reset --hard: this folder is the user's working copy and may
+        # hold changes. Fetch and report, like the in-tree branch does.
+        msg "comprobando copia existente en $SRC"
+        if git -C "$SRC" fetch -q --depth=1 origin master 2>/dev/null; then
+            BEHIND="$(git -C "$SRC" rev-list --count HEAD..FETCH_HEAD 2>/dev/null || echo 0)"
+            if [ "${BEHIND:-0}" != "0" ]; then
+                msg "AVISO: esta copia va $BEHIND commits por detrás de master y se
+     compila tal cual. Para traer lo último:  git -C \"$SRC\" pull --ff-only"
+            fi
+        fi
     elif [ ! -d "$SRC" ]; then
         msg "descargando el código en $SRC"
         mkdir -p "$(dirname "$SRC")"
@@ -94,7 +101,8 @@ fi
 # -- Dependencies ------------------------------------------------------------
 have() { command -v "$1" >/dev/null 2>&1; }
 NEED=""
-if ! have cmake || ! have ninja || ! have g++ || ! have mpv || ! have yt-dlp; then
+if ! have cmake || ! have ninja || ! have g++ || ! have mpv || ! have yt-dlp \
+   || ! pkg-config --exists Qt6Core 2>/dev/null; then
     NEED=1
 fi
 if [ "${NEED:-0}" = 1 ]; then
@@ -155,9 +163,16 @@ VER="$("$BIN" --version 2>/dev/null | awk '{print $2}')"
 # a binary left in the source tree) can end up being the one that opens. The
 # path is written in full.
 DESKTOP_DIR="$PREFIX/share/applications"
+if [ -w "$DESKTOP_DIR" ]; then
+    EDIT_DESKTOP=sed
+else
+    # --system installs with sudo, but this edit used to run as the plain
+    # user and aborted the installer after the binary was already in place.
+    EDIT_DESKTOP="sudo_do sed"
+fi
 for desk in "$DESKTOP_DIR/lotus-tune.desktop" "$DESKTOP_DIR/lotustune.desktop"; do
     [ -f "$desk" ] || continue
-    sed -i "s|^Exec=.*|Exec=\"$BIN\" %u|" "$desk"
+    $EDIT_DESKTOP -i "s|^Exec=.*|Exec=\"$BIN\" %u|" "$desk"
     msg "menú: $(basename "$desk") abre $BIN"
 done
 
@@ -180,7 +195,12 @@ case ":$PATH:" in
     *) msg "AVISO: añade $PREFIX/bin al PATH para lanzarlo desde una terminal:
      echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.bashrc" ;;
 esac
-command -v update-desktop-database >/dev/null 2>&1 && \
-    update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
+if command -v update-desktop-database >/dev/null 2>&1; then
+    if [ -w "$DESKTOP_DIR" ]; then
+        update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
+    else
+        sudo_do update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
+    fi
+fi
 msg "Listo: ${VER:-lotus-tune} instalado en $BIN
      Lanzamiento: «Lotus Tune» en el menú, o directamente: $BIN"

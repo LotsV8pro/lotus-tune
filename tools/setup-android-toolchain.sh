@@ -32,13 +32,17 @@ if ! have_aqt; then
     say "aqtinstall"
     python3 -m pip install --user --break-system-packages "aqtinstall==3.3.0" >/dev/null
 fi
-PY="$(python3 -c 'import site; print(site.getusersitepackages())')/bin/aqt"
-[ -x "$PY" ] || PY="$(command -v aqt)"
+# The console-script path differs between pip layouts; python -m is stable.
+if command -v aqt >/dev/null 2>&1; then
+    aqt_cmd() { aqt "$@"; }
+else
+    aqt_cmd() { python3 -m aqt "$@"; }
+fi
 
 # ---- Qt for the host (moc, rcc, androiddeployqt...) ----------------------
 if [ ! -x "$DEST/qt-host/$QT_HOST_VER/gcc_64/bin/androiddeployqt" ]; then
     say "Qt $QT_HOST_VER de escritorio (host)"
-    "$PY" install-qt linux desktop "$QT_HOST_VER" gcc_64 \
+    aqt_cmd install-qt linux desktop "$QT_HOST_VER" gcc_64 \
         -m qt_base qtmultimedia -O "$DEST/qt-host"
 fi
 
@@ -47,7 +51,7 @@ fi
 # qt_base there (qtbase is the desktop name).
 if [ ! -d "$DEST/qt-android/$QT_VER/android_arm64_v8a" ]; then
     say "Qt $QT_VER para Android (arm64)"
-    "$PY" install-qt linux android "$QT_VER" android_arm64_v8a \
+    aqt_cmd install-qt linux android "$QT_VER" android_arm64_v8a \
         -m qt_base qtmultimedia qtnetworkauth qtshadertools -O "$DEST/qt-android"
 fi
 

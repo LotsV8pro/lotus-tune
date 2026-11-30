@@ -444,7 +444,7 @@ void Player::startMpv()
             return;
         }
         m_stallPos = m_position;
-        if (++m_stallTicks < 6)
+        if (++m_stallTicks < 5)
             return;
         // A frozen position used to end the track four seconds early when
         // the backend briefly stopped reporting progress near the end (or
@@ -457,19 +457,19 @@ void Player::startMpv()
             m_stallTicks = 0;
             return;
         }
+        // Staged recovery: first a tiny seek to wake a muted backend, then
+        // a short backwards seek to rebuild the buffer, and only if the
+        // position stays frozen, reload the source at the same point.
+        if (m_stallTicks == 5) {
+            qWarning() << "[player] vigilante: audio parado en"
+                       << m_position << "s, reanudando";
+            m_androidPlayer->setPosition(qint64(m_position * 1000.0) + 50);
+            return;
+        }
         if (m_stallTicks == 6) {
             qWarning() << "[player] vigilante: posicion congelada cerca del final,"
                        << "forzando buffer en" << m_position << "s";
             m_androidPlayer->setPosition(qint64(m_position * 1000.0) - 200);
-            m_stallTicks = 0;
-            return;
-        }
-        if (m_stallTicks == 5) {
-            qWarning() << "[player] vigilante: audio parado en"
-                       << m_position << "s, reanudando";
-            // A minimal seek forces the backend to rebuild the buffer without
-            // anyone noticing (50 ms).
-            m_androidPlayer->setPosition(qint64(m_position * 1000.0) + 50);
             return;
         }
         if (m_stallTicks >= 10) {

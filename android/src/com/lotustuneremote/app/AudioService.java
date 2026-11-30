@@ -345,8 +345,9 @@ public class AudioService extends Service
                            PlayerWidget.sTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST,
                            PlayerWidget.sArtist)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM,
-                           PlayerWidget.sArtist)
+                // No album name is published by the engine. Leaving the
+                // field out is better than showing the artist as the album
+                // on the lock screen and in the car.
                 .putLong(MediaMetadata.METADATA_KEY_DURATION,
                          PlayerWidget.sDurMs);
         if (sArt != null)

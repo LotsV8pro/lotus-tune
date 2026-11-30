@@ -190,6 +190,9 @@ jobs:
   android:
     name: Android (APK)
     runs-on: ubuntu-24.04
+    # Signing secrets are not available to pull requests from forks: without
+    # this guard every external PR fails at the keystore step.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v4
 
@@ -272,5 +275,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
-            --generate-notes artifacts/*/*
+          # A re-run of an existing tag must replace the assets, not fail.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/*/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+              --generate-notes artifacts/*/*
+          fi

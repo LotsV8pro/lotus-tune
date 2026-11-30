@@ -67,8 +67,12 @@ public final class UpdateNotifier
             return;
         ensureChannel(c);
         Intent open;
-        if (url != null && !url.isEmpty())
-            open = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        Uri target = url == null ? null : Uri.parse(url);
+        // A bad value from C++ must never open a file:// or tel: intent.
+        if (target == null || !"https".equals(target.getScheme()))
+            target = null;
+        if (target != null)
+            open = new Intent(Intent.ACTION_VIEW, target);
         else
             open = new Intent(c, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

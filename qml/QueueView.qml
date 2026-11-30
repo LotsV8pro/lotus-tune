@@ -7,6 +7,8 @@ import "theme.js" as Theme
 Item {
     id: qv
 
+    property alias searchInput: qSearchInput
+
     // Interfaz compacta global: espaciados un 10% menores.
     property bool compact: false
     property var tracks: null

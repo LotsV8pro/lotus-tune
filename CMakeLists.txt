@@ -280,6 +280,10 @@ endif()
 # The Linux updater checks this hash before running the installer fetched
 # from master. Deriving it here keeps the check in sync with tools/install.sh:
 # a pasted hash went stale the first time the script changed.
+# Without this, editing install.sh leaves the compiled hash stale until the
+# build directory is deleted: the updater then rejects the new installer.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh")
 file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/tools/install.sh" LOTUS_INSTALL_SHA)
 target_compile_definitions(lotus-tune PRIVATE
     LOTUS_TUNE_VERSION="${PROJECT_VERSION}"

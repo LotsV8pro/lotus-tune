@@ -26,6 +26,7 @@ public class MediaFetch
     public static volatile long sBytes = 0;
 
     private static volatile boolean sCancel = false;
+    private static final Object sLock = new Object();
 
     // El UA de un navegador Android: los proxies del operador rechazan
     // perfiles "raros" (TV, vacíos) con 403 sobre el mismo nodo.
@@ -35,11 +36,13 @@ public class MediaFetch
 
     public static void start(final String id, final String url, final String path)
     {
-        sCancel = true;             // cancela la anterior (si hubiera)
-        sId = id;
-        sBytes = 0;
-        sStatus = "working";
-        sCancel = false;
+        synchronized (sLock) {
+            sCancel = true;         // cancela la anterior (si hubiera)
+            sId = id;
+            sBytes = 0;
+            sStatus = "working";
+            sCancel = false;
+        }
         Log.i("LotusTune", "[fetch] start " + id);
         Thread t = new Thread(new Runnable() {
             @Override
@@ -71,8 +74,12 @@ public class MediaFetch
 
     private static void setStatus(String id, String status)
     {
-        if (id.equals(sId))
-            sStatus = status;
+        // The id and the status must change as one step: an old thread may
+        // finish between the new id and the new "working" and overwrite it.
+        synchronized (sLock) {
+            if (id.equals(sId))
+                sStatus = status;
+        }
     }
 
     private static void fetch(String id, String url, String path)
@@ -95,13 +102,15 @@ public class MediaFetch
             Log.i("LotusTune", "[fetch] http " + code);
             if (code != 200 && code != 206) {
                 setStatus(id, "error:http" + code);
+                c.disconnect();
                 return;
             }
             long total = c.getContentLengthLong();
             Log.i("LotusTune", "[fetch] total " + total);
             FileOutputStream out = new FileOutputStream(part, false);
+            InputStream in = null;
             try {
-                InputStream in = c.getInputStream();
+                in = c.getInputStream();
                 byte[] buf = new byte[64 * 1024];
                 int n;
                 long got = 0;
@@ -110,15 +119,21 @@ public class MediaFetch
                         throw new java.io.IOException("cancelado");
                     out.write(buf, 0, n);
                     got += n;
-                    if (id.equals(sId))
-                        sBytes = got;
+                    synchronized (sLock) {
+                        if (id.equals(sId))
+                            sBytes = got;
+                    }
                 }
                 out.flush();
                 out.getFD().sync();
                 if (total > 0 && got != total)
                     throw new java.io.IOException("incompleto " + got + "/" + total);
             } finally {
+                // Without closing the stream the socket stays open until the
+                // 15 s read timeout, so cancel() looks like it did nothing.
+                if (in != null) try { in.close(); } catch (Throwable ignored) { }
                 out.close();
+                c.disconnect();
             }
             if (dst.exists() && !dst.delete())
                 throw new java.io.IOException("no se pudo reemplazar " + dst);

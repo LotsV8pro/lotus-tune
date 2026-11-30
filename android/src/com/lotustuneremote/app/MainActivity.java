@@ -47,6 +47,13 @@ public class MainActivity extends QtActivity
     {
         if (intent == null || intent.getData() == null)
             return;
+        android.net.Uri uri = intent.getData();
+        // The manifest filter limits the scheme, but onNewIntent() can be
+        // reached with an arbitrary VIEW intent. Only the exact OAuth
+        // callback may reach the C++ side of the login.
+        if (!"lotustune".equals(uri.getScheme())
+            || !"discord".equals(uri.getHost()))
+            return;
         try {
             Context app = sCtx;
             if (app == null)
@@ -54,7 +61,7 @@ public class MainActivity extends QtActivity
             java.io.File f = new java.io.File(app.getFilesDir(),
                     "discord-redirect.txt");
             java.io.FileWriter w = new java.io.FileWriter(f, false);
-            w.write(intent.getData().toString());
+            w.write(uri.toString());
             w.close();
         } catch (Exception ignored) {
         }

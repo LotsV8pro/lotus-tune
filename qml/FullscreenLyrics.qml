@@ -164,14 +164,8 @@ Rectangle {
             }
             fl.forceActiveFocus()
         } else {
-            // Always come back to the normal cinema, never straight into
-            // a mode that hid the controls and trapped the navigation.
-            presentationMode = false
-            focusMode = false
-            if (typeof appcfg !== "undefined") {
-                appcfg.set("lyricsPresentationMode", "false")
-                appcfg.set("lyricsFocusMode", "false")
-            }
+            // Keep the preference the user chose: the toggles already save
+            // it, so writing "false" here discarded it on every close.
             if (!closeOut.running)
                 fl.pullDown = 0
         }

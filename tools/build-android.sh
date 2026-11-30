@@ -197,4 +197,9 @@ PY
     echo
     echo "APK: $APK ($(du -h "$APK" | cut -f1))"
     echo "Para instalarlo en un movil:  adb install -r \"$APK\""
+else
+    # The two apk builds above tolerate errors to keep going while the
+    # Gradle project is prepared; without the final file the build failed.
+    echo "ERROR: no se generó el APK en $APK" >&2
+    exit 1
 fi

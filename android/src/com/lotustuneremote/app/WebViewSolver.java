@@ -92,7 +92,10 @@ public class WebViewSolver
     // new one. It is used when an evaluation does not answer.
     private static void resetWeb()
     {
-        sMain.post(new Runnable() {
+        // Wait for the destroy to finish: a solve() called right after the
+        // watchdog freed sBusy used to build evaluateStep on a WebView that
+        // was still queued for destruction.
+        runOnUiAndWait(new Runnable() {
             @Override
             public void run() {
                 try {
