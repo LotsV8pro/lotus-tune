@@ -2408,6 +2408,23 @@ void TestLotusTune::testKaraokeFrontInterpolated()
         QStringLiteral("startResolve(free, failed, true"), chain);
     QVERIFY2(fallback > chain, "la cadena API no cae a yt-dlp al fallar");
     QVERIFY(player.contains(QStringLiteral("QStringLiteral(\".webm\")")));
+
+    // Every fixed Shortcut must stay inert while a shortcut key is being
+    // captured, or pressing it both saves the binding and fires the action.
+    QFile mainQml(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/Main.qml"));
+    QVERIFY2(mainQml.open(QIODevice::ReadOnly), "no se encontro Main.qml");
+    const QString qmlMain = QString::fromUtf8(mainQml.readAll());
+    int start = 0;
+    int withoutGuard = 0;
+    while ((start = qmlMain.indexOf(QStringLiteral("Shortcut {"), start)) >= 0) {
+        const int end = qmlMain.indexOf(QStringLiteral("\n    }"), start);
+        QVERIFY(end > start);
+        const QString block = qmlMain.mid(start, end - start);
+        if (!block.contains(QStringLiteral("settingsOverlay.capturing")))
+            ++withoutGuard;
+        start = end;
+    }
+    QVERIFY2(withoutGuard == 0, "atajo sin guard de captura");
 }
 
 QTEST_MAIN(TestLotusTune)

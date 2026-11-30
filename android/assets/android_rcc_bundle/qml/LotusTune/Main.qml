@@ -1408,77 +1408,82 @@ Window {
 
     Shortcut {
         sequence: "Ctrl+,"
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.toggleSettings() }
     }
     // Ctrl+1/2/3: van a la pagina por su nombre, no por su posicion,
     // de modo que reordenar la barra no cambie el atajo.
     Shortcut {
         sequence: "Ctrl+1"
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.navTo("home") }
     }
     Shortcut {
         sequence: "Ctrl+2"
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.navTo("search") }
     }
     Shortcut {
         sequence: "Ctrl+3"
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.navTo("library") }
     }
     Shortcut {
         sequence: "Ctrl+Space"
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.toggleLauncher() }
     }
     // Space: play / pause (unless typing in a field).
     Shortcut {
         sequence: "Space"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("play"); if (root.currentTitle) root.togglePlay() }
     }
     // Arrows: +/-5 s of seeking; Ctrl+arrows or Media: previous/next track.
     Shortcut {
         sequence: "Right"
-        enabled: !root.typing() && root.currentTitle !== ""
+        enabled: settingsOverlay.capturing === "" && !root.typing() && root.currentTitle !== ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); player.seek(Math.min(player.position + 5, player.duration)) }
     }
     Shortcut {
         sequence: "Left"
-        enabled: !root.typing() && root.currentTitle !== ""
+        enabled: settingsOverlay.capturing === "" && !root.typing() && root.currentTitle !== ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); player.seek(Math.max(0, player.position - 5)) }
     }
     Shortcut {
         sequence: "Ctrl+Right"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.next() }
     }
     Shortcut {
         sequence: "Ctrl+Left"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.prev() }
     }
     // Volume with up/down; M mutes.
     Shortcut {
         sequence: "Up"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.nudgeVolume(5) }
     }
     Shortcut {
         sequence: "Down"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.nudgeVolume(-5) }
     }
     Shortcut {
         sequence: "M"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.toggleMute() }
     }
     Shortcut {
         sequence: "S"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("toggle"); root.toggleShuffle() }
     }
     Shortcut {
         sequence: "R"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: { if (typeof sfx !== "undefined") sfx.play("toggle"); root.toggleRepeat() }
     }
     // Ctrl+R: ask the sources for this track's lyrics again (useful after
@@ -1486,7 +1491,7 @@ Window {
     // [ and ] nudge the lyric sync without leaving the fullscreen view.
     Shortcut {
         sequence: "["
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.setLyricsOffset(root.lyricsOffset - 0.1)
@@ -1494,7 +1499,7 @@ Window {
     }
     Shortcut {
         sequence: "]"
-        enabled: !root.typing()
+        enabled: settingsOverlay.capturing === "" && !root.typing()
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.setLyricsOffset(root.lyricsOffset + 0.1)
@@ -1502,12 +1507,12 @@ Window {
     }
     Shortcut {
         sequence: "Ctrl+D"
-        enabled: !root.typing() && root.currentTitle !== ""
+        enabled: settingsOverlay.capturing === "" && !root.typing() && root.currentTitle !== ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("like"); root.toggleLike() }
     }
     Shortcut {
         sequence: "Ctrl+Shift+A"
-        enabled: !root.typing() && root.currentTitle !== ""
+        enabled: settingsOverlay.capturing === "" && !root.typing() && root.currentTitle !== ""
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.enqueueTrack(root.nowPlayingTrack())
@@ -1592,7 +1597,7 @@ Window {
 
     Shortcut {
         sequence: "Ctrl+L"
-        enabled: true
+        enabled: settingsOverlay.capturing === "" && true
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.toggleFullscreenLyrics()
@@ -2112,7 +2117,7 @@ Window {
     // not a quit key anyway.
     Shortcut {
         sequence: "Back"
-        enabled: root.isPhone
+        enabled: settingsOverlay.capturing === "" && root.isPhone
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.handleAndroidBack() }
     }
 
