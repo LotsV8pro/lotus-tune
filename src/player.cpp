@@ -1778,6 +1778,20 @@ void Player::abortChain(const QString &why)
         emit downloadStreamFailed(failed, why);
     if (job)
         onResolveFinished(job, 1);
+#ifndef Q_OS_ANDROID
+    // When every in-app API client is blocked for a video (YouTube answers
+    // LOGIN_REQUIRED / "page needs to be reloaded"), yt-dlp often still
+    // resolves it. Retry through the pre-resolver before giving up: on
+    // Android startResolve() IS the API chain, so this is desktop only.
+    // Do this after onResolveFinished() has cleared the chain job's url,
+    // otherwise resolveQueue() thinks the track is still in flight.
+    if (!failed.isEmpty() && !m_resolved.contains(failed)) {
+        m_pendingLoadUrl = failed;
+        m_resolveFront.removeAll(failed);
+        m_resolveFront.append(failed);
+        resolveQueue();
+    }
+#endif
     emit stateChanged();
 }
 

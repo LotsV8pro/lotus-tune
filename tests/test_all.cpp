@@ -2396,6 +2396,17 @@ void TestLotusTune::testKaraokeFrontInterpolated()
     const int label = src.indexOf(QStringLiteral("if label in (\"canción\""));
     const int kind = src.indexOf(QStringLiteral("elif kind == \"musicresponsivelistitemrenderer\""));
     QVERIFY(label >= 0 && kind > label);
+
+    // When the in-app API clients are blocked, playback must fall back to
+    // yt-dlp. A previous build gave up with "No se pudo reproducir" even
+    // though yt-dlp resolved the very same video.
+    QFile cpp(QStringLiteral(QT_TESTCASE_SOURCEDIR "/src/player.cpp"));
+    QVERIFY2(cpp.open(QIODevice::ReadOnly), "no se encontro player.cpp");
+    const QString player = QString::fromUtf8(cpp.readAll());
+    const int chain = player.indexOf(QStringLiteral("void Player::abortChain"));
+    const int fallback = player.indexOf(
+        QStringLiteral("m_resolveFront.append(failed)"), chain);
+    QVERIFY2(fallback > chain, "la cadena API no cae a yt-dlp al fallar");
 }
 
 QTEST_MAIN(TestLotusTune)
