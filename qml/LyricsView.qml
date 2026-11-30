@@ -711,7 +711,26 @@ Item {
             return
         _posAnchor = Number(ply.position || 0)
         _posStamp = Date.now()
-        karaokePos = _posAnchor + offset
+        _tickKaraokePos()
+    }
+
+    // Single source of truth for the front. Computing it only in the timer
+    // and using a bare anchor in onPositionChanged made the front jump back
+    // up to 240 ms on every engine report (the karaoke looked unsynced).
+    function _tickKaraokePos() {
+        if (!ply)
+            return
+        var now = Date.now()
+        var engine = Number(ply.position || 0)
+        if (engine !== _posAnchor) {
+            _posAnchor = engine
+            _posStamp = now
+        }
+        var est = _posAnchor + (now - _posStamp) / 1000
+        var dur = Number(ply.duration || 0)
+        if (dur > 0)
+            est = Math.min(est, dur)
+        karaokePos = est + offset
     }
 
     Connections {
@@ -769,20 +788,7 @@ Item {
             // (a busy track, a slow source) the interpolated front used to
             // run ahead of the voice by seconds, and the line looked fully
             // lit instead of being sung word by word.
-            var now = Date.now()
-            var engine = Number(lv.ply.position || 0)
-            if (engine !== lv._posAnchor) {
-                lv._posAnchor = engine
-                lv._posStamp = now
-            }
-            // Keep the smooth interpolation between engine reports: the
-            // karaoke front must move on every frame, not only when the
-            // engine reports (a frozen front looked worse than a tiny jump).
-            var est = lv._posAnchor + (now - lv._posStamp) / 1000
-            var dur = Number(lv.ply.duration || 0)
-            if (dur > 0)
-                est = Math.min(est, dur)
-            lv.karaokePos = est + lv.offset
+            lv._tickKaraokePos()
             // With the tick the active line changes as soon as it crosses
             // its instant, without waiting for the engine's report (up to
             // 240 ms late).

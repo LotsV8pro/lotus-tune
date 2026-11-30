@@ -98,6 +98,7 @@ private slots:
     void testAccentFromSettings();
     void testLotusAccentOnLightBg();
     void testSettingsExportImport();
+    void testKaraokeFrontInterpolated();
     void testSearchLibraryTracks();
     void testRecentDedupBySong();
     void testUpdateHelpers();
@@ -2370,6 +2371,21 @@ void TestLotusTune::testWordSyncPerSong()
             }
         }
     }
+}
+
+// The karaoke front is interpolated between the engine's position reports.
+// A previous version recomputed it in onPositionChanged as a bare anchor
+// and the front jumped backwards on every report. Keep a guard on the QML
+// source so the regression cannot come back unnoticed.
+void TestLotusTune::testKaraokeFrontInterpolated()
+{
+    QFile f(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/LyricsView.qml"));
+    QVERIFY2(f.open(QIODevice::ReadOnly), "no se encontro LyricsView.qml");
+    const QString qml = QString::fromUtf8(f.readAll());
+    QVERIFY(qml.contains(QStringLiteral("function _tickKaraokePos()")));
+    QVERIFY(!qml.contains(QStringLiteral("karaokePos = _posAnchor + offset")));
+    const int writes = qml.count(QStringLiteral("karaokePos ="));
+    QVERIFY2(writes == 1, "mas de un sitio escribe el frente del karaoke");
 }
 
 QTEST_MAIN(TestLotusTune)
