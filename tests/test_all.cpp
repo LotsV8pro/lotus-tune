@@ -2386,6 +2386,16 @@ void TestLotusTune::testKaraokeFrontInterpolated()
     QVERIFY(!qml.contains(QStringLiteral("karaokePos = _posAnchor + offset")));
     const int writes = qml.count(QStringLiteral("karaokePos ="));
     QVERIFY2(writes == 1, "mas de un sitio escribe el frente del karaoke");
+
+    // The search rank must read the "Cancion / Video" label from channel:
+    // _kind is the same for both, so putting it first ranked live videos
+    // above the actual song for queries like "Luka Violent Vir".
+    QFile py(QStringLiteral(QT_TESTCASE_SOURCEDIR "/tools/ytm_api.py"));
+    QVERIFY2(py.open(QIODevice::ReadOnly), "no se encontro ytm_api.py");
+    const QString src = QString::fromUtf8(py.readAll());
+    const int label = src.indexOf(QStringLiteral("if label in (\"canción\""));
+    const int kind = src.indexOf(QStringLiteral("elif kind == \"musicresponsivelistitemrenderer\""));
+    QVERIFY(label >= 0 && kind > label);
 }
 
 QTEST_MAIN(TestLotusTune)

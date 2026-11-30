@@ -1442,18 +1442,22 @@ def cmd_search(query):
 def _search_rank(e, query):
     ch = str(e.get("channel") or "")
     title = str(e.get("title") or "")
-    # Prefer the real renderer type. The fallback still handles cached
-    # entries collected before _kind was published.
-    kind = str(e.get("_kind") or "").lower()
+    # The channel label ("Canción •", "Vídeo •") is what actually tells a
+    # song from a video in search results: _kind is "musicResponsive..." for
+    # both. Use the label first and keep _kind only as a fallback.
     parts = [p.strip().lower() for p in ch.split("•")]
     label = parts[0] if parts and parts[0] else ""
-    if kind == "musicresponsivelistitemrenderer":
+    kind = str(e.get("_kind") or "").lower()
+    if label in ("canción", "cancion", "song"):
+        typ = 0
+    elif label in ("vídeo", "video"):
+        typ = 1
+    elif kind == "musicresponsivelistitemrenderer":
         typ = 0
     elif kind == "playlistvideorenderer":
         typ = 1
     else:
-        typ = 0 if label in ("canción", "cancion", "song") else \
-            1 if label in ("vídeo", "video") else 2
+        typ = 2
     nq = _norm(query)
     nt = _norm(title)
     nt_clean = _norm(_strip_parens(title))
