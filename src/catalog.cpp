@@ -6,8 +6,10 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1250,7 +1252,8 @@ void Catalog::runYtdlp(const QString &target, const QString &purpose,
     // list is extracted anyway through the API.
     args << QStringLiteral("--extractor-args")
          << QStringLiteral("youtubetab:skip=authcheck");
-    args << target;
+    // A pasted URL that starts with '-' must not become a yt-dlp option.
+    args << QStringLiteral("--") << target;
 
     // Android has no yt-dlp: the native helper answers the same flags
     // (src/ytmcli_main.cpp emulates "-J --flat-playlist ...").
@@ -1806,6 +1809,22 @@ QString Catalog::diagnostics() const
     return out.join(QLatin1Char('\n'));
 }
 
+void Catalog::waitForStartupQueries()
+{
+    // QProcess::waitForFinished() does not emit finished(); pump events so
+    // the existing handlers parse the replies and fill the diagnostics.
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < 10000) {
+        bool running = (m_statusProc.state() != QProcess::NotRunning)
+                    || (m_libraryProc.state() != QProcess::NotRunning)
+                    || (m_likedProc.state() != QProcess::NotRunning);
+        if (!running)
+            return;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    }
+}
+
 // --------------------------------------------------- YouTube Music interaction ----
 
 void Catalog::runYtmAction(const QStringList &args, const QString &okMessage)
@@ -2348,9 +2367,13 @@ void Catalog::saveLikedToDisk() const
         {QStringLiteral("ts"), QJsonValue(double(m_likedTs))},
         {QStringLiteral("ids"), ids},
     };
-    QFile f(likedFile());
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    QSaveFile f(likedFile());
+    if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
+        if (f.commit())
+            QFile::setPermissions(likedFile(),
+                                  QFile::ReadOwner | QFile::WriteOwner);
+    }
 }
 
 // ------------------------------------------- list cache (memory) ----
@@ -3393,12 +3416,16 @@ bool Catalog::importLibrary(const QString &path)
     // A bad file must not wipe the current library.
     if (!pls.isArray() || !rec.isArray())
         return false;
-    QFile dest(stateFile());
-    if (!dest.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    // Atomic replace: a failed write (full disk, permissions) must leave the
+    // current library intact instead of truncating it before the write.
+    QSaveFile dest(stateFile());
+    if (!dest.open(QIODevice::WriteOnly))
         return false;
     if (dest.write(QJsonDocument(o).toJson(QJsonDocument::Indented)) < 0)
         return false;
-    dest.close();
+    if (!dest.commit())
+        return false;
+    QFile::setPermissions(stateFile(), QFile::ReadOwner | QFile::WriteOwner);
     m_playlists.clear();
     m_recent.clear();
     loadLibrary();
@@ -3416,9 +3443,13 @@ void Catalog::saveLibrary() const
     const QJsonObject o{{QStringLiteral("schema"), 1},
                         {QStringLiteral("playlists"), pls},
                         {QStringLiteral("recent"), rec}};
-    QFile f(stateFile());
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    QSaveFile f(stateFile());
+    if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
+        if (f.commit())
+            QFile::setPermissions(stateFile(),
+                                  QFile::ReadOwner | QFile::WriteOwner);
+    }
 }
 
 // ---- the session of YouTube Music -----------------------------------------
@@ -3455,11 +3486,15 @@ bool Catalog::exportSession(const QString &path)
     root[QStringLiteral("version")] = QStringLiteral("1");
     root[QStringLiteral("cookies")] = cookies;
 
-    QFile out(path);
+    QSaveFile out(path);
     if (!out.open(QIODevice::WriteOnly))
         return false;
-    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    out.close();
+    const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    if (out.write(data) < 0)
+        return false;
+    if (!out.commit())
+        return false;
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
     return true;
 }
 

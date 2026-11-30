@@ -728,6 +728,7 @@ int main(int argc, char *argv[])
     // same text, so a report from a phone and one from the desktop compare.
     for (int i = 1; i < argc; ++i) {
         if (qstrcmp(argv[i], "--diagnostics") == 0) {
+            catalog.waitForStartupQueries();
             printf("%s\n", qPrintable(catalog.diagnostics()));
             return 0;
         }

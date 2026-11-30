@@ -191,7 +191,7 @@ The published source is the one that reported it, not always `lrclib`.
 
 Two sources can contribute the same phrase at the same instant: an adlib merge
 or a cached line kept beside its timed copy. Before publishing, the app sorts
-the lines by time and collapses copies that share text within 1.5 seconds,
+the lines by time and collapses copies that share text within 2 seconds,
 keeping the one with word timings or a translation. A real repeat seconds later
 is a different line and stays.
 

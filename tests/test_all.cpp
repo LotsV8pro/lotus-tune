@@ -1381,6 +1381,31 @@ void TestLotusTune::testSettingsExportImport()
     AppConfig b;
     QVERIFY(b.importAll(json));
     QCOMPARE(b.get(QStringLiteral("lyricsEnabled")), QStringLiteral("false"));
+
+    // A settings backup is shared around. Login secrets must not travel in
+    // it, even though the values are still readable in the local settings.
+    AppConfig withSecrets;
+    withSecrets.set(QStringLiteral("spotifyPassword"), QStringLiteral("hunter2"));
+    withSecrets.set(QStringLiteral("tidalPassword"), QStringLiteral("swordfish"));
+    withSecrets.set(QStringLiteral("spotifyClientId"), QStringLiteral("client-id"));
+    const QString leaked = withSecrets.exportAll();
+    QVERIFY(!leaked.contains(QStringLiteral("hunter2")));
+    QVERIFY(!leaked.contains(QStringLiteral("swordfish")));
+    QVERIFY(!leaked.contains(QStringLiteral("spotifyClientId")));
+    QVERIFY(!withSecrets.dump().contains(QStringLiteral("hunter2")));
+    QCOMPARE(withSecrets.get(QStringLiteral("spotifyPassword")),
+             QStringLiteral("hunter2"));
+
+    // The file itself must not be readable by other local users.
+    const QString path = QDir::temp().filePath(QStringLiteral("lt-settings-export.json"));
+    QVERIFY(withSecrets.exportSettingsFile(path));
+    // Qt's permission cache reports the umask bits even after chmod; check
+    // the file mode the way the OS sees it.
+    QCOMPARE(QFile::permissions(path) & QFile::Permission::WriteOwner,
+             QFile::Permission::WriteOwner);
+    QVERIFY(!(QFile::permissions(path) & QFile::Permission::WriteGroup));
+    QVERIFY(!(QFile::permissions(path) & QFile::Permission::WriteOther));
+    QFile::remove(path);
 }
 
 // The TTML of Apple Music: one <p> per line (with the voice that sings

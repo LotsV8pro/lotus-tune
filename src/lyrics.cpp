@@ -148,7 +148,7 @@ void Lyrics::collapseDuplicateLines(QVector<LrcLine> &lines)
                 bool merged = false;
                 // Sources often place the same chorus phrase a couple of
                 // seconds apart (one marks the start of the singing, the
-                // other the start of the words). A 1.5 s window let both
+                // other the start of the words). A narrow window let both
                 // copies through and the viewer showed the phrase twice.
                 // Compare against the recent lines too: a real repeat
                 // seconds later is a different line and must stay.
@@ -5338,7 +5338,7 @@ void Lyrics::onMxmTokenReply(QNetworkReply *reply, const QString &key)
     m_mxmTokenAt = QDateTime::currentDateTimeUtc();
     // It is kept on disk: a new token is not asked for on every track.
     QDir().mkpath(AppPaths::cacheDir());
-    QFile f(mxmTokenPath());
+    QSaveFile f(mxmTokenPath());
     if (f.open(QIODevice::WriteOnly)) {
         QJsonObject o;
         o.insert(QStringLiteral("token"), tok);
@@ -5346,7 +5346,9 @@ void Lyrics::onMxmTokenReply(QNetworkReply *reply, const QString &key)
                  QDateTime::currentDateTimeUtc().addSecs(540)
                      .toSecsSinceEpoch());
         f.write(QJsonDocument(o).toJson());
-        f.close();
+        if (f.commit())
+            QFile::setPermissions(mxmTokenPath(),
+                                  QFile::ReadOwner | QFile::WriteOwner);
     }
     requestMusixmatchRichsync(candidate);
 }

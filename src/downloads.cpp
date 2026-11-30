@@ -2449,8 +2449,12 @@ void Downloads::removeList(const QString &folder)
         || f == QLatin1String(".."))
         return;
     const QDir root(m_folder);
-    const QString canon = QDir::cleanPath(root.absoluteFilePath(f));
-    const QString rootCanon = QDir::cleanPath(root.absolutePath());
+    // Follow symlinks before comparing: cleanPath() alone accepts a link
+    // inside the download folder that points at an unrelated directory.
+    const QString canon = QFileInfo(root.absoluteFilePath(f)).canonicalFilePath();
+    const QString rootCanon = QFileInfo(root.absolutePath()).canonicalFilePath();
+    if (canon.isEmpty() || rootCanon.isEmpty())
+        return;
     if (canon == rootCanon
         || !canon.startsWith(rootCanon + QLatin1Char('/')))
         return;   // outside the downloads folder

@@ -30,6 +30,16 @@
     <category>Player</category>
   </categories>
   <releases>
+    <release version="2.3.2" date="2026-11-27">
+      <description>
+        <p>
+          Correcciones de letras y sincronía: palabras pegadas, acentos,
+          corchetes, frases repetidas, marcadores instrumentales y ajustes
+          por canción. Arranque más rápido y mejor pausa al desconectar los
+          cascos en Android.
+        </p>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-11-11">
       <description>
         <p>

@@ -179,6 +179,9 @@ public:
     // device that cannot be inspected by hand (version, phone, session,
     // helper, last error). It goes to the clipboard from Ajustes.
     Q_INVOKABLE QString diagnostics() const;
+    // `--diagnostics` exits before the startup queries finish, which used to
+    // print "lists: 0" even with a signed-in session. Wait for them first.
+    void waitForStartupQueries();
     // Photo of an artist, for the "Radio de <artista>" cards (the face of
     // the radio on YouTube Music, not the cover of its first track). It is
     // cached on disk; the first time it is asked for, it is looked up in

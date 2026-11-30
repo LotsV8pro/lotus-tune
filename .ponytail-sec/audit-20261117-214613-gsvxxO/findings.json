@@ -11,7 +11,8 @@
         "consequence": "A crafted API response could append commands to the update script",
         "fix": "Validate https://github.com host and reject quotes/newlines before interpolation",
         "break_risk": "Low",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "C2",
@@ -22,7 +23,8 @@
         "consequence": "A title starting with '-' could set yt-dlp flags such as --cookies or --exec",
         "fix": "Insert -- before the URL in every yt-dlp invocation",
         "break_risk": "Low",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "C3",
@@ -33,7 +35,8 @@
         "consequence": "Any local user could read the YouTube session and Discord tokens",
         "fix": "umask 0077 at startup and explicit 0600 in the Python helper",
         "break_risk": "Low",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       }
     ],
     "dependency": [
@@ -54,7 +57,8 @@
         "scorecard": null,
         "fix": "Upgrade when the Android build can be re-verified end to end",
         "break_risk": "Medium",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       }
     ],
     "security": [
@@ -75,7 +79,8 @@
         "finding": "curl -fsSL <url> | bash piped the upstream script straight into a shell",
         "fix": "Download to temp, verify pinned SHA256, execute only on match",
         "break_risk": "Medium",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "S2",
@@ -94,7 +99,8 @@
         "finding": "Signing keystore and its password were public, allowing anyone to sign APKs as the app",
         "fix": "Remove keystore from git, keep the same key in GitHub Secrets and local toolchain",
         "break_risk": "High",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "S3",
@@ -113,7 +119,8 @@
         "finding": "Credential files were written with 0644 permissions",
         "fix": "umask 0077 and chmod 0600 on credential files",
         "break_risk": "Low",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "S4",
@@ -132,7 +139,8 @@
         "finding": "API-provided URL interpolated into PowerShell and download URL not separated with --",
         "fix": "Validate URL scheme/host and add -- terminator",
         "break_risk": "Low",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "S5",
@@ -149,7 +157,8 @@
         "finding": "AudioService was exported with no permission although only in-app components use it",
         "fix": "Set android:exported=false",
         "break_risk": "Medium",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "S6",
@@ -166,7 +175,8 @@
         "finding": "A protected permission used only for an optional MIUI refresh-rate tweak was declared",
         "fix": "Drop the permission and the MIUI settings write",
         "break_risk": "Medium",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       },
       {
         "id": "S7",
@@ -183,7 +193,8 @@
         "finding": "allowBackup=true permits adb backup of app data including session state",
         "fix": "Set android:allowBackup=false",
         "break_risk": "Low",
-        "status": "open"
+        "status": "resolved",
+        "resolution": "Verified fixed in 2.3.2: see CHANGELOG.md and .ponytail-sec/*/report.md"
       }
     ]
   }

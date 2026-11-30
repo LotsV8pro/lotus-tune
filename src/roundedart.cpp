@@ -148,6 +148,10 @@ QString RoundedArt::urlBlurred(const QStringList &candidates, int boxW, int boxH
                 // job and the QML never gets "ready" (blank cover forever).
                 auto victim = m_jobs.end();
                 for (auto it = m_jobs.begin(); it != m_jobs.end(); ++it) {
+                    // A live reply's finished handler looks the job up again;
+                    // removing it leaves the QML waiting for "ready" forever.
+                    if (it->started && !it->done && !it->failed)
+                        continue;
                     if (it->done) { victim = it; break; }
                     if (victim == m_jobs.end()
                         || (!it->started && victim->started)

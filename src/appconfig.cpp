@@ -205,17 +205,36 @@ void AppConfig::save()
         for (auto it = m_dirtyApp.constBegin(); it != m_dirtyApp.constEnd(); ++it)
             s.setValue(it.key(), it.value().toString());
         s.sync();
+        // The app store can hold login ids and the listening history. Keep
+        // it private even on systems with a permissive umask.
+        QFile::setPermissions(s.fileName(),
+                              QFile::ReadOwner | QFile::WriteOwner);
         m_dirtyApp.clear();
     }
     saveThemeFile();
     qInfo() << "[appconfig] settings saved";
 }
 
+// Login secrets stay on this machine. A settings backup is shared, printed
+// and copied around; writing a password into it leaks the account.
+static bool isSecretKey(const QString &key)
+{
+    return key == QLatin1String("spotifyClientId")
+        || key == QLatin1String("spotifyPassword")
+        || key == QLatin1String("tidalPassword")
+        || key == QLatin1String("lastfmApiKey")
+        || key == QLatin1String("lastfmSecret")
+        || key.endsWith(QLatin1String("Token"), Qt::CaseInsensitive);
+}
+
 QString AppConfig::dump() const
 {
     QStringList lines;
-    for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it)
+    for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it) {
+        if (isSecretKey(it.key()))
+            continue;
         lines << it.key() + QLatin1Char('=') + it.value().toString();
+    }
     lines.sort();
     return lines.join(QLatin1Char('\n'));
 }
@@ -240,8 +259,11 @@ void AppConfig::saveLogin(const QString &sourceId, const QString &v1,
 QString AppConfig::exportAll() const
 {
     QJsonObject o;
-    for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it)
+    for (auto it = m_values.constBegin(); it != m_values.constEnd(); ++it) {
+        if (isSecretKey(it.key()))
+            continue;
         o.insert(it.key(), QJsonValue::fromVariant(it.value()));
+    }
     return QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Indented));
 }
 
@@ -277,7 +299,10 @@ bool AppConfig::exportSettingsFile(const QString &path) const
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
-    return f.write(exportAll().toUtf8()) > 0;
+    const bool ok = f.write(exportAll().toUtf8()) > 0;
+    f.close();
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
+    return ok;
 }
 
 bool AppConfig::importSettingsFile(const QString &path)
