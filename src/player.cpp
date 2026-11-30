@@ -1,6 +1,8 @@
 #include "player.h"
 #include "audiocache.h"
 #include "errortext.h"
+#include <QUrl>
+#include <QUrlQuery>
 
 #ifdef Q_OS_ANDROID
 #include <QAudioOutput>
@@ -1150,20 +1152,33 @@ QString Player::takeNextResolve(bool &front)
     return QString();
 }
 
-void Player::startResolve(ResolveJob *job, const QString &url, bool front)
+void Player::startResolve(ResolveJob *job, const QString &url, bool front,
+                          bool download)
 {
     job->front = front;
+    job->download = download;
     job->start = QDateTime::currentMSecsSinceEpoch();
     job->grace = false;
     job->url = url;
-    qInfo() << "[player] resolviendo" << (front ? "(hover)" : "(lista)") << url;
-    QStringList args{
-        QStringLiteral("--no-warnings"),
-        QStringLiteral("--get-url"),
-        QStringLiteral("--no-playlist"),
-        QStringLiteral("--format"),
-        ytdlFormat(),
-    };
+    qInfo() << "[player] resolviendo" << (download ? "(descarga)" :
+                                          front ? "(hover)" : "(lista)") << url;
+    QStringList args{QStringLiteral("--no-warnings")};
+    if (download) {
+        // The signed URL is tied to one IP: downloading here and playing a
+        // local file avoids the 403 mpv gets when it opens that URL itself.
+        const QString out = AppPaths::cacheDir() + QStringLiteral("/audio_")
+                            + QUrlQuery(QUrl(url)).queryItemValue(
+                                  QStringLiteral("v")).left(11)
+                            + QStringLiteral(".webm");
+        QDir().mkpath(AppPaths::cacheDir());
+        job->downloadPath = out;
+        args << QStringLiteral("--force-overwrites")
+             << QStringLiteral("--output") << out;
+    } else {
+        args << QStringLiteral("--get-url");
+    }
+    args << QStringLiteral("--no-playlist")
+         << QStringLiteral("--format") << ytdlFormat();
     args << AppPaths::ytdlpJsRuntimeArgs();
     const QString cookies =
         AppPaths::cookiesFile();
@@ -1296,28 +1311,41 @@ void Player::onResolveFinished(ResolveJob *job, int code)
 #else
         const QByteArray out = job->proc.readAllStandardOutput().trimmed();
 #endif
-        const QList<QByteArray> lines = out.split('\n');
-        for (const QByteArray &l : lines) {
-            const QString s = QString::fromUtf8(l).trimmed();
-            if (s.startsWith(QLatin1String("http"))) {
-                m_resolved.insert(url, s);
+        if (job->download) {
+            // A local download has no URL to parse: the file IS the result.
+            if (code == 0 && !job->downloadPath.isEmpty()
+                && QFileInfo(job->downloadPath).size() > 4096) {
+                const QString local = QStringLiteral("file://") + job->downloadPath;
+                m_resolved.insert(url, local);
                 m_resolvedAt.insert(url, QDateTime::currentSecsSinceEpoch());
                 m_cacheDirty = true;
                 m_cacheSaveTimer.start();
-                // Memory cap: the oldest ones are dropped.
-                if (m_resolved.size() > 300) {
-                    QStringList keys = m_resolvedAt.keys();
-                    std::sort(keys.begin(), keys.end(),
-                              [this](const QString &a, const QString &b) {
-                                  return m_resolvedAt.value(a) < m_resolvedAt.value(b);
-                              });
-                    for (int i = 0; i < keys.size() && m_resolved.size() > 300; ++i) {
-                        m_resolved.remove(keys.at(i));
-                        m_resolvedAt.remove(keys.at(i));
+                qInfo() << "[player] descarga lista:" << job->downloadPath;
+            }
+        } else {
+            const QList<QByteArray> lines = out.split('\n');
+            for (const QByteArray &l : lines) {
+                const QString s = QString::fromUtf8(l).trimmed();
+                if (s.startsWith(QLatin1String("http"))) {
+                    m_resolved.insert(url, s);
+                    m_resolvedAt.insert(url, QDateTime::currentSecsSinceEpoch());
+                    m_cacheDirty = true;
+                    m_cacheSaveTimer.start();
+                    // Memory cap: the oldest ones are dropped.
+                    if (m_resolved.size() > 300) {
+                        QStringList keys = m_resolvedAt.keys();
+                        std::sort(keys.begin(), keys.end(),
+                                  [this](const QString &a, const QString &b) {
+                                      return m_resolvedAt.value(a) < m_resolvedAt.value(b);
+                                  });
+                        for (int i = 0; i < keys.size() && m_resolved.size() > 300; ++i) {
+                            m_resolved.remove(keys.at(i));
+                            m_resolvedAt.remove(keys.at(i));
+                        }
                     }
+                    qInfo() << "[player] pre-resuelta" << url << "->" << s.left(60) << "...";
+                    break;
                 }
-                qInfo() << "[player] pre-resuelta" << url << "->" << s.left(60) << "...";
-                break;
             }
         }
     }
@@ -1786,10 +1814,14 @@ void Player::abortChain(const QString &why)
     // Do this after onResolveFinished() has cleared the chain job's url,
     // otherwise resolveQueue() thinks the track is still in flight.
     if (!failed.isEmpty() && !m_resolved.contains(failed)) {
-        m_pendingLoadUrl = failed;
-        m_resolveFront.removeAll(failed);
-        m_resolveFront.append(failed);
-        resolveQueue();
+        for (ResolveJob *free : m_jobs) {
+            if (free->proc.state() != QProcess::NotRunning
+                || !free->url.isEmpty())
+                continue;
+            m_pendingLoadUrl = failed;
+            startResolve(free, failed, true, /*download=*/true);
+            break;
+        }
     }
 #endif
     emit stateChanged();

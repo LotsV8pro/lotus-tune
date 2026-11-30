@@ -2405,8 +2405,9 @@ void TestLotusTune::testKaraokeFrontInterpolated()
     const QString player = QString::fromUtf8(cpp.readAll());
     const int chain = player.indexOf(QStringLiteral("void Player::abortChain"));
     const int fallback = player.indexOf(
-        QStringLiteral("m_resolveFront.append(failed)"), chain);
+        QStringLiteral("startResolve(free, failed, true"), chain);
     QVERIFY2(fallback > chain, "la cadena API no cae a yt-dlp al fallar");
+    QVERIFY(player.contains(QStringLiteral("QStringLiteral(\".webm\")")));
 }
 
 QTEST_MAIN(TestLotusTune)

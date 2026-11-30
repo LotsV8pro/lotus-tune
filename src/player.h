@@ -323,6 +323,11 @@ private:
         // Extra margin already granted to this resolution (it avoids
          // postponing forever).
         bool grace = false;
+        // A yt-dlp download to a local cache file, used when every in-app
+        // API client is blocked: the signed URL is bound to one IP and
+        // mpv opening it from another process gets 403.
+        bool download = false;
+        QString downloadPath;
         QString url;
         // Is this resolution a priority one (hover) or a background one
          // (list)?
@@ -354,7 +359,8 @@ private:
      // slot (dedupe).
     QString takeNextResolve(bool &front);
     // Launches an yt-dlp in the given slot to resolve `url`.
-    void startResolve(ResolveJob *job, const QString &url, bool front);
+    void startResolve(ResolveJob *job, const QString &url, bool front,
+                      bool download = false);
     // Is any slot resolving `url` right now?
     bool isResolving(const QString &url) const;
     // Is there a free slot to start another yt-dlp?
