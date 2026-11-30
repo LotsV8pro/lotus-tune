@@ -13,6 +13,10 @@ import "theme.js" as Theme
 Item {
     id: page
 
+    // Exported so Main can focus it with Ctrl+F: local ids are not visible
+    // from the outside.
+    property alias searchInput: libSearchInput
+
     signal playRequested(var list, int index)
     // Asks to open the list of a cover: `play` = play it as soon as
     // the tracks arrive; without playing, Main only shows it.
@@ -231,13 +235,19 @@ Item {
 
     function openTracks() {
         showingTracks = true
+        genreTracksOpen = false
         openDownloadFolder = ""
         recTracks = []
         recSeed = ""
         recLoading = false
         scheduleAutoRecommendations()
     }
-    function showPlaylists() { showingTracks = false; historyOpen = false; openDownloadFolder = "" }
+    function showPlaylists() {
+        showingTracks = false
+        genreTracksOpen = false
+        historyOpen = false
+        openDownloadFolder = ""
+    }
 
     // "SUENA AHORA": fila activa en las listas (biblioteca e historial).
     // LibraryPage no ve el `root` de Main.qml: usa el reproductor global.

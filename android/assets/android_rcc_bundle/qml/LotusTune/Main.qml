@@ -75,6 +75,25 @@ Window {
     property string shortcutFullscreen: cfgGet("shortcutFullscreen") || "F11"
 
     function setShortcut(key, seq) {
+        // Fixed shortcuts cannot be given to a configurable action: two
+        // Shortcut elements with the same sequence act on one key press.
+        const reserved = ["F", "M", "R", "S", "Space", "Escape", "Tab",
+                          "Ctrl+F", "Ctrl+K", "Ctrl+R", "Ctrl+D", "Ctrl+L",
+                          "Ctrl+,", "Ctrl+Space", "Ctrl+Shift+A", "F12",
+                          "Left", "Right", "Up", "Down", "[", "]"]
+        if (reserved.indexOf(seq) >= 0) {
+            root.toast(qsTr("Atajo reservado: %1").arg(seq))
+            return
+        }
+        if ((key === "shortcutLyrics" && seq === root.shortcutQueue)
+            || (key === "shortcutLyrics" && seq === root.shortcutFullscreen)
+            || (key === "shortcutQueue" && seq === root.shortcutLyrics)
+            || (key === "shortcutQueue" && seq === root.shortcutFullscreen)
+            || (key === "shortcutFullscreen" && seq === root.shortcutLyrics)
+            || (key === "shortcutFullscreen" && seq === root.shortcutQueue)) {
+            root.toast(qsTr("Ese atajo ya está en uso"))
+            return
+        }
         if (key === "shortcutLyrics") root.shortcutLyrics = seq
         else if (key === "shortcutQueue") root.shortcutQueue = seq
         else if (key === "shortcutFullscreen") root.shortcutFullscreen = seq
@@ -450,6 +469,9 @@ Window {
     function submitPlaylistEditor(data) {
         if (!data)
             return
+        // The editor used to stay open over the app after a successful
+        // save. Close it here; the backend reports failures via a toast.
+        root.editorOpen = false
         if (data.create) {
             if (root.editorCloneFrom)
                 catalog.clonePlaylist(root.editorCloneFrom, data.title, root.editorCloneLimit)
@@ -462,13 +484,13 @@ Window {
     // ---- confirmation (delete list, etc.) -----------------------------
     property bool confirmOpen: false
     property string confirmText: ""
-    property string confirmLabel: "Eliminar"
+    property string confirmLabel: qsTr("Eliminar")
     property bool confirmDanger: true
     property var confirmAction: null
 
     function askConfirm(text, label, action, danger) {
         root.confirmText = String(text || "")
-        root.confirmLabel = String(label || "Eliminar")
+        root.confirmLabel = String(label || qsTr("Eliminar"))
         root.confirmDanger = danger !== false
         root.confirmAction = action
         root.confirmOpen = true
@@ -497,7 +519,7 @@ Window {
     function confirmDeletePlaylist(id, title) {
         root.editorOpen = false
         root.askConfirm(qsTr("¿Eliminar la lista «%1»? Esto no se puede deshacer.").arg(title || ""),
-                        "Eliminar", function() {
+                        qsTr("Eliminar"), function() {
                             if (catalog.openPlaylistId === id)
                                 libPage.showPlaylists()
                             catalog.deletePlaylist(id)
@@ -521,31 +543,19 @@ Window {
     function focusLibrarySearch() {
         if (root.panelOpen)
             root.panelOpen = false
-        if (typeof libPage !== "undefined" && libPage.libSearchInput)
-            libPage.libSearchInput.forceActiveFocus()
-        else
+        if (typeof libPage !== "undefined" && libPage.searchInput) {
+            libPage.searchInput.forceActiveFocus()
+            libPage.searchInput.selectAll()
+        } else
             root.toast(qsTr("Usa el campo Buscar en la biblioteca"))
     }
 
     // Ctrl+F with the queue panel open: focus its local search field.
     function focusQueueSearch() {
-        function findInput(o) {
-            if (!o)
-                return null
-            if (typeof o.qSearchInput !== "undefined" && o.qSearchInput)
-                return o.qSearchInput
-            const kids = o.children || []
-            for (let i = 0; i < kids.length; i++) {
-                const r = findInput(kids[i])
-                if (r)
-                    return r
-            }
-            return null
-        }
-        const input = findInput(rightPanel)
-        if (input)
-            input.forceActiveFocus()
-        else
+        if (typeof cqView !== "undefined" && cqView.searchInput) {
+            cqView.searchInput.forceActiveFocus()
+            cqView.searchInput.selectAll()
+        } else
             root.toast(qsTr("Usa el campo Buscar en la cola"))
     }
 
@@ -1501,12 +1511,12 @@ Window {
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.enqueueTrack(root.nowPlayingTrack())
-            root.toast("Añadida a la cola")
+            root.toast(qsTr("Añadida a la cola"))
         }
     }
     Shortcut {
         sequence: "Ctrl+R"
-        enabled: !root.typing()
+        enabled: !root.typing() && settingsOverlay.capturing === ""
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.lyricsKey = ""
@@ -1531,6 +1541,7 @@ Window {
     Shortcut {
         sequence: "Tab"
         enabled: !root.typing() && !root.settingsOpen && !root.launcherOpen
+                 && settingsOverlay.capturing === ""
         onActivated: { root.togglePanel(root.panelTab) }
     }
     Shortcut {
@@ -1540,6 +1551,7 @@ Window {
     }
     Shortcut {
         sequence: "F12"
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.toggleFullscreen() }
     }
     // F: two column cinema mode, as long as it is not being typed in a
@@ -1547,7 +1559,7 @@ Window {
     // Mod+Shift+F at the compositor level).
     Shortcut {
         sequence: "F"
-        enabled: !root.typing()
+        enabled: !root.typing() && settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.toggleFullscreenLyrics() }
     }
     // Ctrl+L: same as L and F. This one IS allowed with the search box
@@ -1555,6 +1567,7 @@ Window {
     // Ctrl+K: search (the hint shown in Home actually does something).
     Shortcut {
         sequence: "Ctrl+K"
+        enabled: settingsOverlay.capturing === ""
         onActivated: {
             if (typeof sfx !== "undefined") sfx.play("tap")
             root.navTo("search")
@@ -1564,8 +1577,9 @@ Window {
     // Ctrl+F: queue or library search field, or copy the lyric line in cinema.
     Shortcut {
         sequence: "Ctrl+F"
-        enabled: root.page === "library" || root.fsLyricsOpen
-                 || (root.panelOpen && root.panelTab === 0)
+        enabled: settingsOverlay.capturing === ""
+                 && (root.page === "library" || root.fsLyricsOpen
+                 || (root.panelOpen && root.panelTab === 0))
         onActivated: {
             if (root.fsLyricsOpen)
                 root.copyToClipboard(lyrics.lyricsText(), qsTr("Linea copiada"))
@@ -2084,6 +2098,9 @@ Window {
     // Esc "back": closes overlays/panel or leaves fullscreen.
     Shortcut {
         sequence: "Escape"
+        // While waiting for a shortcut key, Escape cancels the capture in
+        // keyCapture. It must not also run goBack() and close the overlay.
+        enabled: settingsOverlay.capturing === ""
         onActivated: { if (typeof sfx !== "undefined") sfx.play("tap"); root.goBack() }
     }
 
@@ -6267,6 +6284,8 @@ Window {
         onVisibleChanged: {
             if (!visible) {
                 activeSection = ""
+                // Closing mid-capture must release the shortcut grab.
+                capturing = ""
                 if (settingsScroll) settingsScroll.contentY = 0
             } else {
                 root.refreshCachedCount()
@@ -6300,6 +6319,9 @@ Window {
             if (settingsOverlay.capturing !== "")
                 keyCapture.forceActiveFocus()
         }
+        // Closing the overlay mid-capture used to leave capturing set: L,
+        // Q and F11 stayed disabled and the next keystroke was stored as a
+        // shortcut without the user asking for it.
 
         // ---- reusable panel components -------------------------
         // Section card: discreet title + surface with a 1 px border.
@@ -8147,7 +8169,7 @@ Window {
                                 spacing: Theme.spacing(root.compactUi, Theme.s2)
                                 Text {
                                     text: discord.connected ? qsTr("Conectado")
-                                          : (root.discordEnabled ? qsTr("Sin conexión") : "Desactivado")
+                                          : (root.discordEnabled ? qsTr("Sin conexión") : qsTr("Desactivado"))
                                     color: discord.connected ? Theme.accentOn(Sys.accent, Sys.bg) : Theme.tDim(Sys.bg, Sys.text)
                                     font.pixelSize: Theme.font(root.compactUi, Theme.tXs)
                                     font.weight: Font.DemiBold

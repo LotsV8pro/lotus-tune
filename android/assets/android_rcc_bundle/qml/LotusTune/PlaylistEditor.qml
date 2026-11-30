@@ -24,16 +24,23 @@ Item {
     opacity: open ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Theme.medMs } }
 
-    onOpenChanged: if (open) Qt.callLater(function() {
-        nameField.text = pel.createMode ? "" : String(pel.initialTitle || "")
+    // Once the user edits a field, a late reply from fetchPlaylistInfo must
+    // not overwrite what they typed (or silently flip privacy back).
+    property bool userEdited: false
+
+    onOpenChanged: if (open) {
+        userEdited = false
+        Qt.callLater(function() {
+            nameField.text = pel.createMode ? "" : String(pel.initialTitle || "")
+            privToggle.priv = pel.initialPrivate
+            nameField.forceActiveFocus()
+            userEdited = false
+        })
+    }
+    onInitialTitleChanged: if (open && !pel.createMode && !userEdited)
+        nameField.text = String(pel.initialTitle || "")
+    onInitialPrivateChanged: if (open && !pel.createMode && !userEdited)
         privToggle.priv = pel.initialPrivate
-        nameField.forceActiveFocus()
-    })
-    // The real info of the list (fetchPlaylistInfo) can arrive AFTER
-    // opening;
-    // on arrival, it refreshes the name and the privacy.
-    onInitialTitleChanged: if (open && !pel.createMode) nameField.text = String(pel.initialTitle || "")
-    onInitialPrivateChanged: if (open && !pel.createMode) privToggle.priv = pel.initialPrivate
 
     // Dark background: a click outside cancels.
     MouseArea {
@@ -102,6 +109,7 @@ Item {
                     font.pixelSize: Theme.tBase
                     clip: true
                     selectByMouse: true
+                    onTextChanged: if (pel.open) pel.userEdited = true
                     Keys.onReturnPressed: (e) => { e.accepted = true; pel.submit() }
                     Keys.onEnterPressed: (e) => { e.accepted = true; pel.submit() }
                 }
@@ -158,7 +166,7 @@ Item {
                         }
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: { if (typeof sfx !== "undefined") sfx.play("tap"); privToggle.priv = !privToggle.priv } }
+                    TapHandler { onTapped: { if (typeof sfx !== "undefined") sfx.play("tap"); pel.userEdited = true; privToggle.priv = !privToggle.priv } }
                 }
             }
 
