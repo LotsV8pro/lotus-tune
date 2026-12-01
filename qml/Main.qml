@@ -1240,6 +1240,16 @@ Window {
         root.artistOpen = false
         root.fsLyricsOpen = false
         root.panelOpen = false
+        // These overlays also cover the page: closing only the three above
+        // left the launcher or a context menu on top after Ctrl+1/2/3.
+        root.ctxOpen = false
+        root.confirmOpen = false
+        root.editorOpen = false
+        root.playlistPickerOpen = false
+        if (root.whatsNewOpen)
+            closeWhatsNew()
+        if (root.launcherOpen)
+            closeLauncher()
         if (p === "library")
             libPage.showPlaylists()
         pushPage(p)

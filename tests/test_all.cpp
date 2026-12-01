@@ -2443,6 +2443,19 @@ void TestLotusTune::testKaraokeFrontInterpolated()
     // can return to the tracks view.
     QVERIFY(qmlMain.contains(QStringLiteral("pushPage(\"home\")")));
 
+    // navTo() must leave no overlay covering the page it navigates to.
+    const int navTo = qmlMain.indexOf(QStringLiteral("function navTo("));
+    QVERIFY(navTo >= 0);
+    for (const char *needle : {"root.ctxOpen = false",
+                               "root.confirmOpen = false",
+                               "root.editorOpen = false",
+                               "root.playlistPickerOpen = false",
+                               "closeLauncher()"}) {
+        const int at = qmlMain.indexOf(QString(needle), navTo);
+        QVERIFY2(at > navTo && at < navTo + 900,
+                 QString("navTo no cierra %1").arg(needle).toUtf8().constData());
+    }
+
     // Closing the cinema must reset presentation/focus modes so a second
     // open never hides the controls.
     QFile fl(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/FullscreenLyrics.qml"));
