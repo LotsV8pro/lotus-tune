@@ -98,11 +98,6 @@ public:
     // Position only: the system media card and the widget extrapolate it
     // between refreshes, so correcting it once a second is enough (it does
     // not repaint the whole notification).
-    Q_INVOKABLE void syncMediaProgress(double position);
-    // Lyrics widget: previous, current and next line. The QML only calls it
-    // when the index changes (not on every frame).
-    Q_INVOKABLE void updateLyricsWidget(const QString &prev, const QString &line,
-                                        const QString &next);
     // Pre-resolves the direct stream URL of `url` in the background (yt-dlp
     // --get-url with the same session/cookies as mpv) and caches it, so a
     // later load() gets the already resolved URL and starts almost

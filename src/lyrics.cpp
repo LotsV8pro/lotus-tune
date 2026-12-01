@@ -3717,6 +3717,11 @@ void Lyrics::joinSplitWords(QVector<LrcLine> &lines, const QString &plain)
         {QStringLiteral("lasiesta"), QStringLiteral("la siesta")},
         {QStringLiteral("enla sexta"), QStringLiteral("en La Sexta")},
         {QStringLiteral("tuvecino"), QStringLiteral("tu vecino")},
+        {QStringLiteral("elagua"), QStringLiteral("el agua")},
+        {QStringLiteral("ycaer"), QStringLiteral("y caer")},
+        {QStringLiteral("enla"), QStringLiteral("en la")},
+        {QStringLiteral("betoo"), QStringLiteral("be too")},
+        {QStringLiteral("infear"), QStringLiteral("in fear")},
         {QStringLiteral("elque"), QStringLiteral("el que")},
         {QStringLiteral("ysi"), QStringLiteral("y si")},
         {QStringLiteral("eldelincuente"), QStringLiteral("el delincuente")},
@@ -3772,6 +3777,13 @@ void Lyrics::joinSplitWords(QVector<LrcLine> &lines, const QString &plain)
         {QStringLiteral("ba by"), QStringLiteral("baby")},
         {QStringLiteral("pretty,ba by"), QStringLiteral("pretty, baby")},
         {QStringLiteral("di a monds"), QStringLiteral("diamonds")},
+        // "Find me on my better days to lose it once again / I'm away":
+        // the provider painted "inaway" as one token. "in" is a function
+        // word, so no generic rule would ever split it.
+        {QStringLiteral("inaway"), QStringLiteral("in away")},
+        {QStringLiteral("imaway"), QStringLiteral("I'm away")},
+        {QStringLiteral("imnaway"), QStringLiteral("I'm away")},
+        {QStringLiteral("maway"), QStringLiteral("'m away")},
         // A short rule above can create these intermediate forms; repair
         // them last so the final text is never left half split.
         {QStringLiteral("lasiesta"), QStringLiteral("la siesta")},

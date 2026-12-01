@@ -56,6 +56,7 @@ Item {
     // Right click: asks for the context menu of that track (x/y in window
     // coordinates).
     signal trackContextRequested(var track, real x, real y)
+    signal artistRequested(string name)
     // Drag reorder: original queue index -> destination queue index.
     // Emitted with real queue indices even when a filter is active.
     signal trackMoved(int from, int to)
@@ -498,13 +499,45 @@ Item {
                             onToggled: catalog.toggleLiked(row.url, rowLike.liked)
                         }
                     }
-                    Text {
+                    // Each name opens its own artist page; the old single
+                    // Text could not tell the two artists apart.
+                    Flow {
+                        id: qvArtists
                         Layout.fillWidth: true
-                        text: row.artist || ""
-                        color: Theme.tDim(Sys.bg, Sys.text)
-                        font.pixelSize: Theme.tSm
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
+                        Layout.preferredHeight: Theme.tSm * 1.6
+                        spacing: 4
+                        clip: true
+                        readonly property var names: {
+                            const raw = String(row.artist || "").trim()
+                            if (!raw)
+                                return []
+                            return raw.split(/\s*(?:,|;|\s+y\s+|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+with\s+|\s+con\s+)/i)
+                                      .map(function (x) { return x.trim() })
+                                      .filter(function (x) { return x.length > 0 })
+                        }
+                        Repeater {
+                            model: qvArtists.names
+                            delegate: Text {
+                                text: modelData
+                                   + (index < qvArtists.names.length - 1 ? " · " : "")
+                                color: Theme.tDim(Sys.bg, Sys.text)
+                                font.pixelSize: Theme.tSm
+                                TapHandler {
+                                    onTapped: qv.artistRequested(modelData)
+                                }
+                                HoverHandler {
+                                    cursorShape: Qt.PointingHandCursor
+                                }
+                            }
+                        }
+                        Text {
+                            visible: qvArtists.names.length === 0
+                            text: row.artist || ""
+                            color: Theme.tDim(Sys.bg, Sys.text)
+                            font.pixelSize: Theme.tSm
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                        }
                     }
                 }
 

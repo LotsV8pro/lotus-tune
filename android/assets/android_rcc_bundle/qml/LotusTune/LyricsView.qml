@@ -777,7 +777,10 @@ Item {
         // and at 30 fps the fill visibly stepped on a 165 Hz screen. It
         // only runs while a synced song plays.
         // 40 fps on touch (cheaper karaoke on Android), 60 fps on desktop.
-        interval: Theme.touch ? 24 : 16
+        // 30 fps on touch is enough for the word front and halves the QML
+        // work per second on the phone (scrolling and page changes stay
+        // fluid while music plays).
+        interval: Theme.touch ? 33 : 16
         repeat: true
         running: lv.live && lv.showSynced && !!lv.ply && lv.ply.playing
         onTriggered: {
@@ -859,7 +862,10 @@ Item {
     // looks at the real position and corrects it until it matches.
     Timer {
         id: pinWatch
-        interval: 48
+        // 48 ms meant 20 UI wakeups a second just to check arithmetic on a
+        // phone with software rendering. 100 ms still corrects the reflow
+        // right after a line change and halves the cost.
+        interval: 100
         repeat: true
         running: lv.following && lv.showSynced && lv.live
         onTriggered: lv.scrollToActive(false)
@@ -906,7 +912,7 @@ Item {
     // A bright copy of the active line for the clipped fill layers: it has
     // to lay out exactly like `editBase` in the delegate, or the front
     // would cut between the wrong glyphs.
-    component KaraokeText: TextEdit {
+    component KaraokeText: Text {
         required property string lineText
         required property real textWidth
         required property color inkColor
@@ -914,19 +920,17 @@ Item {
         width: textWidth
         text: lineText
         color: inkColor
-        readOnly: true
-        enabled: false
-        focus: false
-        selectByMouse: false
-        activeFocusOnPress: false
-        textFormat: TextEdit.PlainText
-        textMargin: 0
-        wrapMode: TextEdit.Wrap
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
         font.pixelSize: lv.effLineSize + lv.activeBoost
         font.weight: Font.DemiBold
+        // The outline travels with the lit glyphs. A separate halo Text
+        // behind them drifted on wrapped lines and read as doubled words.
+        style: Text.Outline
+        styleColor: lv.inkHalo
         horizontalAlignment: lv.duet
-                             ? (rightAligned ? TextEdit.AlignRight : TextEdit.AlignLeft)
-                             : (lv.alignLeft ? TextEdit.AlignLeft : TextEdit.AlignHCenter)
+                             ? (rightAligned ? Text.AlignRight : Text.AlignLeft)
+                             : (lv.alignLeft ? Text.AlignLeft : Text.AlignHCenter)
     }
 
     // ---- loading ------------------------------------------------------
@@ -1077,7 +1081,7 @@ Item {
                     // Row pitch of the TextEdit: the halo Text has to use
                     // the same one or it drifts from the line it outlines.
                     readonly property real editPitch: editBase.lineCount > 0
-                                                      ? editBase.contentHeight / editBase.lineCount
+                                                      ? measure.contentHeight / measure.lineCount
                                                       : rowPx * 1.2
 
                     // The singing front, as a caret inside the active
@@ -1125,7 +1129,7 @@ Item {
                     // the height of the active size for every row left a
                     // line of air above and below the short phrases.
                     height: Math.ceil((rrow.karaokeRow
-                                       ? editBase.contentHeight
+                                       ? measure.contentHeight
                                        : base.implicitHeight)
                                       + (rrow.hasTr ? translation.implicitHeight + 2 : 0))
                     // The opacity goes up on hover: the line under the
@@ -1155,28 +1159,6 @@ Item {
                         font.pixelSize: lv.effLineSize + lv.activeBoost
                         font.weight: Font.DemiBold
                         lineHeight: 1.32
-                    }
-
-                    // Soft halo in the opposite tone: the last line of
-                    // defence when the wash is mid-tone. Only the karaoke
-                    // line needs its own (the others carry it on the Text).
-                    Text {
-                        id: halo
-                        visible: rrow.karaokeRow
-                        x: rrow.padL
-                        width: rrow.textW
-                        text: rrow.modelData.text || ""
-                        color: "transparent"
-                        style: Text.Outline
-                        styleColor: lv.inkHalo
-                        wrapMode: Text.WordWrap
-                        font.pixelSize: rrow.rowPx
-                        font.weight: Font.DemiBold
-                        lineHeightMode: Text.FixedHeight
-                        lineHeight: rrow.editPitch
-                        horizontalAlignment: lv.duet
-                                             ? (rrow.sec ? Text.AlignRight : Text.AlignLeft)
-                                             : (lv.alignLeft ? Text.AlignLeft : Text.AlignHCenter)
                     }
 
                     // The line as it waits: dimmed until it is sung.
@@ -1220,7 +1202,7 @@ Item {
                         Behavior on opacity { NumberAnimation { duration: Theme.medMs } }
                         x: rrow.padL
                         width: rrow.textW
-                        y: (rrow.karaokeRow ? editBase.contentHeight
+                        y: (rrow.karaokeRow ? measure.contentHeight
                                             : base.implicitHeight) + 2
                         text: rrow.trText
                         textFormat: Text.PlainText

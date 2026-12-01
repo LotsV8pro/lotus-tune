@@ -74,6 +74,7 @@ Item {
         return out
     }
     // Abajo: lo demas y Ajustes, en ultimo lugar (como la referencia).
+    property bool loggedIn: false
     readonly property var bottomItems: [
         { id: "liked",     label: qsTr("Me gusta"),  icon: "heart" },
         { id: "downloads", label: qsTr("Descargas"), icon: "download" },
@@ -134,7 +135,9 @@ Item {
                 spacing: side.itemGap
 
                 Repeater {
-                    model: side.bottomItems
+                    model: side.bottomItems.filter(function (x) {
+                        return x.id !== "liked" || side.loggedIn
+                    })
                     delegate: SideNavButton {
                         required property var modelData
                         icon: modelData.icon

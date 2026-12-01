@@ -4346,5 +4346,117 @@
         <source>Todavía no hay ninguna versión publicada para %1</source>
         <translation>There is no published version yet for %1</translation>
     </message>
+    <message>
+        <source>Basada en lo más escuchado</source>
+        <translation>Based on what you play most</translation>
+    </message>
+    <message>
+        <source>De tus favoritos</source>
+        <translation>From your favourites</translation>
+    </message>
+    <message>
+        <source>Aleatorio: activado</source>
+        <translation>Shuffle: on</translation>
+    </message>
+    <message>
+        <source>Bucle: desactivado</source>
+        <translation>Repeat: off</translation>
+    </message>
+    <message>
+        <source>Modo invitado · inicia sesión para tus listas</source>
+        <translation>Guest mode · sign in for your lists</translation>
+    </message>
+    <message>
+        <source>Cambio de canción</source>
+        <translation>Track change</translation>
+    </message>
+    <message>
+        <source>El nombre y la carátula aparecen en el mismo instante del toque, antes de que cargue el audio.</source>
+        <translation>The name and cover appear at the moment of the tap, before the audio loads.</translation>
+    </message>
+    <message>
+        <source>Saltar rápido ya no pierde canciones por un temporizador de 180 milisegundos.</source>
+        <translation>Fast skipping no longer drops songs because of a 180 ms timer.</translation>
+    </message>
+    <message>
+        <source>La letra, el historial y la precarga se reparten en pasos posteriores, lejos del toque.</source>
+        <translation>Lyrics, history and prefetch run in later steps, away from the tap.</translation>
+    </message>
+    <message>
+        <source>Las escrituras de disco van 700 milisegundos después.</source>
+        <translation>Disk writes happen 700 ms later.</translation>
+    </message>
+    <message>
+        <source>En el cine la letra ya no se desvanece al cambiar de tema.</source>
+        <translation>In the cinema the lyrics no longer fade on track change.</translation>
+    </message>
+    <message>
+        <source>Letras y artistas</source>
+        <translation>Lyrics and artists</translation>
+    </message>
+    <message>
+        <source>Se separan inaway, imaway e imnaway, entre otras palabras pegadas.</source>
+        <translation>inaway, imaway and imnaway are split, among other glued words.</translation>
+    </message>
+    <message>
+        <source>La traducción se alinea con la altura real de la línea cantada.</source>
+        <translation>Translations align with the real height of the sung line.</translation>
+    </message>
+    <message>
+        <source>Cada artista de una colaboración se abre por separado desde cualquier pantalla.</source>
+        <translation>Each artist of a collaboration opens separately from any screen.</translation>
+    </message>
+    <message>
+        <source>El tiempo escuchado se conserva al volver a reproducir una canción.</source>
+        <translation>Listening time is kept when a song is played again.</translation>
+    </message>
+    <message>
+        <source>Más escuchado e invitado</source>
+        <translation>Most listened and guest</translation>
+    </message>
+    <message>
+        <source>Más escuchado tiene su propia radio compacta, fuera de Recomendado.</source>
+        <translation>Most listened has its own compact radio, outside Recommended.</translation>
+    </message>
+    <message>
+        <source>Se puede buscar, reproducir, abrir radios y ver artistas sin iniciar sesión.</source>
+        <translation>You can search, play, open radios and view artists without signing in.</translation>
+    </message>
+    <message>
+        <source>Me gusta se oculta cuando no hay cuenta, con una etiqueta discreta.</source>
+        <translation>Liked is hidden when there is no account, with a discreet label.</translation>
+    </message>
+    <message>
+        <source>Se eliminan los widgets de inicio; queda la notificación con seis acciones.</source>
+        <translation>Home widgets are gone; the notification keeps six actions.</translation>
+    </message>
+    <message>
+        <source>La notificación indica si el aleatorio y el bucle están activados.</source>
+        <translation>The notification shows whether shuffle and repeat are on.</translation>
+    </message>
+    <message>
+        <source>El arranque baja a 1,3 segundos y la canción se resuelve en menos de un segundo.</source>
+        <translation>Startup drops to 1.3 s and tracks resolve in under a second.</translation>
+    </message>
+    <message>
+        <source>Discord y MPRIS no se ejecutan en el teléfono.</source>
+        <translation>Discord and MPRIS do not run on the phone.</translation>
+    </message>
+    <message>
+        <source>Escritorio</source>
+        <translation>Desktop</translation>
+    </message>
+    <message>
+        <source>La descarga local del stream evita el error loading failed en mpv.</source>
+        <translation>Local stream download avoids the loading failed error in mpv.</translation>
+    </message>
+    <message>
+        <source>Discord y MPRIS siguen activos en el escritorio.</source>
+        <translation>Discord and MPRIS stay active on desktop.</translation>
+    </message>
+    <message>
+        <source>El modo invitado funciona sin cuenta de Google.</source>
+        <translation>Guest mode works without a Google account.</translation>
+    </message>
 </context>
 </TS>

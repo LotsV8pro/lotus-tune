@@ -761,7 +761,13 @@ Rectangle {
                                                 id: artistLabel
                                                 anchors.centerIn: parent
                                                 text: artistName
-                                                color: Theme.tDim(Sys.bg, Sys.text)
+                                                // Underline + brighter ink on
+                                                // hover: the chip looked like
+                                                // plain metadata before.
+                                                color: artistHover.hovered
+                                                       ? Theme.accentOn(Sys.accent, Sys.bg)
+                                                       : Theme.tDim(Sys.bg, Sys.text)
+                                                font.underline: artistHover.hovered
                                                 font.pixelSize: Theme.tXs
                                                 elide: Text.ElideRight
                                                 maximumLineCount: 1

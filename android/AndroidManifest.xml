@@ -50,6 +50,15 @@
             <meta-data android:name="android.app.extract_android_style" android:value="minimal"/>
         </activity>
         
+        <!-- Notification action mailbox. The home widgets are gone, but the
+             notification buttons are broadcasts to this class: without the
+             declaration they are delivered to nobody and play/pause, skip,
+             shuffle, repeat and like stop working. No meta-data means no
+             widget is offered to the launcher. -->
+        <receiver
+            android:name="com.lotustuneremote.app.PlayerWidget"
+            android:exported="false"/>
+
         <!-- In-app Google sign-in. Without this declaration startYtmLogin()
              throws ActivityNotFoundException, the exception is swallowed and
              the UI only says "No se pudo abrir la pestaña de Google". -->
@@ -70,26 +79,7 @@
                 android:resource="@xml/qtprovider_paths"/>
         </provider>
         
-        <receiver android:label="@string/app_label"
-            android:name="com.lotustuneremote.app.PlayerWidget"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info"/>
-        </receiver>
 
-        <receiver android:label="@string/widget_lyrics_name"
-            android:name="com.lotustuneremote.app.LyricsWidget"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info_lyrics"/>
-        </receiver>
-        
         <service 
             android:name="com.lotustuneremote.app.AudioService"
             android:exported="false"

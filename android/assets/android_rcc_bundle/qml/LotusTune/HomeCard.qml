@@ -12,6 +12,7 @@ import "theme.js" as Theme
 Item {
     id: card
 
+    signal artistRequested(string name)
     property string title: ""
     property string subtitle: ""
     property string icon: "play"
@@ -265,19 +266,50 @@ Item {
                     elide: Text.ElideRight
                 }
             }
-            Text {
+            // Each artist of a collaboration opens its own page. Keeping
+            // them in one Text made the whole subtitle play the song.
+            Flow {
+                id: cardArtists
                 width: parent.width
                 height: card.subLineH
-                visible: card.subtitle.length > 0
-                text: card.subtitle
-                // tSub, not tDim: the subtitle sits over the artwork tint,
-                // where the dim mix disappeared (the line was there but
-                // unreadable).
-                color: Theme.tSub(Sys.bg, Sys.text)
-                font.pixelSize: Theme.tSm
-                elide: Text.ElideRight
-                maximumLineCount: 1
-                verticalAlignment: Text.AlignTop
+                clip: true
+                spacing: 4
+                readonly property var names: {
+                    const raw = card.subtitle.trim()
+                    if (!raw)
+                        return []
+                    return raw.split(/\s*(?:,|;|\s+y\s+|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+with\s+|\s+con\s+)/i)
+                              .map(function (x) { return x.trim() })
+                              .filter(function (x) { return x.length > 0 })
+                }
+                Repeater {
+                    model: cardArtists.names
+                    delegate: Text {
+                        text: modelData
+                           + (index < cardArtists.names.length - 1 ? " · " : "")
+                        color: Theme.tSub(Sys.bg, Sys.text)
+                        font.pixelSize: Theme.tSm
+                        TapHandler {
+                            onTapped: card.artistRequested(modelData)
+                        }
+                        HoverHandler {
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                    }
+                }
+                Text {
+                    visible: cardArtists.names.length === 0
+                    width: parent.width
+                    text: card.subtitle
+                    // tSub, not tDim: the subtitle sits over the artwork tint,
+                    // where the dim mix disappeared (the line was there but
+                    // unreadable).
+                    color: Theme.tSub(Sys.bg, Sys.text)
+                    font.pixelSize: Theme.tSm
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    verticalAlignment: Text.AlignTop
+                }
             }
         }
     }

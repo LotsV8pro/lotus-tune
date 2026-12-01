@@ -33,6 +33,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.RemoteViews;
+import android.widget.TextView;
 
 public class AudioService extends Service
 {
@@ -160,11 +166,10 @@ public class AudioService extends Service
         ensureSession(sApp);
         loadArt(sApp);
         updateSession();
-        // The widget is refreshed here: without this it keeps the RemoteViews
-        // of the last time (or the one the launcher mounted when it was added)
-        // and the new buttons never arrive.
+        // No home widgets any more. PlayerWidget stays attached only as
+        // the notification's action mailbox; building RemoteViews for a
+        // widget nobody can add wasted work on the UI thread.
         PlayerWidget.attach(sApp);
-        PlayerWidget.render(sApp);
         beat(sApp);
         try {
             NotificationManager nm = sApp.getSystemService(NotificationManager.class);
@@ -212,10 +217,6 @@ public class AudioService extends Service
                 if (action == null)
                     return;
                 push(action);
-                // El corazon del widget de inicio se pinta con el mismo
-                // estado: si la accion viene de la tarjeta del sistema, el
-                // widget no se enteraria hasta el siguiente empujon de la app.
-                PlayerWidget.render(sApp);
             }
         });
         s.setActive(true);
@@ -294,15 +295,11 @@ public class AudioService extends Service
         PlayerWidget.sSeq++;
     }
 
-    // ---- heartbeat of the lyrics widget --------------------------------
-    // The lyrics of the widget are worked out from the files the engine
-    // publishes (lyrics.json / lyrics-runtime.json). QML already pushes the
-    // line every 250 ms, but when the activity died the widget froze.
-    // This heartbeat, only while playing, reads the published clock and
-    // repaints only when the line changes. It goes at 400 ms and not at 1 Hz
-    // because with the widget no longer sweeping a line change has no other
-    // clock behind it: at 1 Hz a line entered up to a second late.
-    private static final long BEAT_MS = 400L;
+    // ---- artwork retry while playing ----------------------------------
+    // The lyrics widget is gone; this beat only retries a failed artwork
+    // download after connectivity comes back. 5 s is enough: at 400 ms it
+    // woke the UI thread 2.5 times a second for nothing.
+    private static final long BEAT_MS = 5000L;
     private static Handler sBeatHandler = null;
     private static Runnable sBeatRunnable = null;
 
@@ -318,7 +315,8 @@ public class AudioService extends Service
                 {
                     if (!PlayerWidget.sPlaying)
                         return;
-                    LyricsWidget.tick(sApp);
+                    // The lyrics widget is gone: no tick on the UI thread
+                    // for it any more.
                     // Retry a failed artwork download while the song plays:
                     // the first attempt may run with no connectivity just
                     // after the app goes to the background.
@@ -362,15 +360,32 @@ public class AudioService extends Service
                 // Actions of its own: the system media card paints them as buttons
                 // (shuffle and like) on the ROMs that support them; on the others they
                 // are ignored without breaking anything.
-                .addCustomAction(new PlaybackState.CustomAction.Builder(
-                        "SHUFFLE", "Aleatorio", R.drawable.ic_w_shuffle).build())
-                // The heart carries the state: the card draws the icon of the
-                // last PlaybackState it got, so this is the only way to fill it
-                // when the track is liked (and to empty it when it stops being).
+                // The label carries the state: the notification does not
+                // tint custom icons per app state on every ROM, so "on"
+                // has to be readable even when the icon looks the same.
+                // FAV first: ROMs that only paint a few custom actions
+                // show this one, so the heart is always reachable.
                 .addCustomAction(new PlaybackState.CustomAction.Builder(
                         "FAV", PlayerWidget.sFav ? "Quitar de Me gusta" : "Me gusta",
                         PlayerWidget.sFav ? R.drawable.ic_w_heart
-                                          : R.drawable.ic_w_heart_outline).build());
+                                          : R.drawable.ic_w_heart_outline).build())
+                .addCustomAction(new PlaybackState.CustomAction.Builder(
+                        "SHUFFLE", PlayerWidget.sShuffle
+                            ? "Aleatorio activado" : "Aleatorio desactivado",
+                        PlayerWidget.sShuffle
+                            ? R.drawable.on_ic_w_shuffle
+                            : R.drawable.ic_w_shuffle).build())
+                .addCustomAction(new PlaybackState.CustomAction.Builder(
+                        "REPEAT", PlayerWidget.sRepeat == 2
+                            ? "Repetir canción activado"
+                            : PlayerWidget.sRepeat == 1
+                                ? "Repetir lista activado"
+                                : "Repetir desactivado",
+                        PlayerWidget.sRepeat == 2
+                            ? R.drawable.on_ic_w_repeat_one
+                            : PlayerWidget.sRepeat == 1
+                                ? R.drawable.on_ic_w_repeat
+                                : R.drawable.ic_w_repeat).build());
         // No position or duration on purpose: that way the system does not
         // paint a progress bar that cannot be dragged.
         // With speed 1 and a valid position the system extrapolates on its
@@ -433,7 +448,6 @@ public class AudioService extends Service
                     @Override public void run()
                     {
                         updateSession();
-                        PlayerWidget.render(app);
                         try {
                             NotificationManager nm =
                                 app.getSystemService(NotificationManager.class);
@@ -461,6 +475,41 @@ public class AudioService extends Service
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    // Own remote view: MIUI ignores subText and compactActions on a
+    // MediaStyle notification, so the state is drawn explicitly here.
+    private static RemoteViews buildViews(Context c, String title, String artist)
+    {
+        RemoteViews v = new RemoteViews(c.getPackageName(),
+                R.layout.notification_lotus);
+        v.setTextViewText(R.id.notif_title, title);
+        v.setTextViewText(R.id.notif_artist, artist);
+        v.setImageViewResource(R.id.notif_prev,
+                android.R.drawable.ic_media_previous);
+        v.setImageViewResource(R.id.notif_play, PlayerWidget.sPlaying
+                ? android.R.drawable.ic_media_pause
+                : android.R.drawable.ic_media_play);
+        v.setImageViewResource(R.id.notif_next,
+                android.R.drawable.ic_media_next);
+        v.setImageViewResource(R.id.notif_like, PlayerWidget.sFav
+                ? R.drawable.ic_w_heart : R.drawable.ic_w_heart_outline);
+        v.setImageViewResource(R.id.notif_shuffle, R.drawable.ic_w_shuffle);
+        v.setImageViewResource(R.id.notif_repeat, PlayerWidget.sRepeat == 2
+                ? R.drawable.ic_w_repeat_one : R.drawable.ic_w_repeat);
+        v.setOnClickPendingIntent(R.id.notif_prev,
+                act(c, PlayerWidget.ACTION_PREV, 3));
+        v.setOnClickPendingIntent(R.id.notif_play,
+                act(c, PlayerWidget.ACTION_TOGGLE, 1));
+        v.setOnClickPendingIntent(R.id.notif_next,
+                act(c, PlayerWidget.ACTION_NEXT, 2));
+        v.setOnClickPendingIntent(R.id.notif_like,
+                act(c, PlayerWidget.ACTION_FAV, 6));
+        v.setOnClickPendingIntent(R.id.notif_shuffle,
+                act(c, PlayerWidget.ACTION_SHUFFLE, 4));
+        v.setOnClickPendingIntent(R.id.notif_repeat,
+                act(c, PlayerWidget.ACTION_REPEAT, 5));
+        return v;
+    }
+
     private static Notification build(Context c)
     {
         ensureChannel(c);
@@ -474,11 +523,43 @@ public class AudioService extends Service
         open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent openPi = PendingIntent.getActivity(c, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        b.setContentTitle(PlayerWidget.sTitle.isEmpty()
-                ? c.getString(R.string.app_label) : PlayerWidget.sTitle)
-         .setContentText(PlayerWidget.sArtist)
-         .setSubText(c.getString(PlayerWidget.sPlaying
-                ? R.string.notif_playing : R.string.notif_paused))
+        // The shuffle/loop state has to be readable in the COMPACT
+        // notification: custom actions and MediaStyle buttons are hidden
+        // by several ROMs, but the sub line is always painted.
+        String sub = c.getString(PlayerWidget.sPlaying
+                ? R.string.notif_playing : R.string.notif_paused);
+        final String sep = " \u00b7 ";
+        if (PlayerWidget.sShuffle)
+            sub += sep + c.getString(R.string.notif_shuffle_short);
+        if (PlayerWidget.sRepeat == 1)
+            sub += sep + c.getString(R.string.notif_repeat_short);
+        else if (PlayerWidget.sRepeat == 2)
+            sub += sep + c.getString(R.string.notif_repeat_one_short);
+        // The like action is hidden by compact MediaStyle on some ROMs;
+        // the heart in the sub line is always visible.
+        if (PlayerWidget.sFav)
+            sub += sep + "\u2665";
+        // MIUI paints its own media row and ignores subText/compactActions.
+        // Put compact markers in the ARTIST line, which it always shows:
+        // ♥ = liked, ALE = shuffle, 1 = repeat one, ∞ = repeat all.
+        String artist = PlayerWidget.sArtist == null ? "" : PlayerWidget.sArtist;
+        StringBuilder marks = new StringBuilder();
+        if (PlayerWidget.sFav) marks.append(" ♥");
+        if (PlayerWidget.sShuffle) marks.append(" ALE");
+        if (PlayerWidget.sRepeat == 1) marks.append(" 1");
+        else if (PlayerWidget.sRepeat == 2) marks.append(" ∞");
+        if (marks.length() > 0 && !artist.isEmpty())
+            artist = artist + " ·" + marks;
+        else if (marks.length() > 0)
+            artist = marks.toString().trim();
+        // MIUI ignores both subText and our custom RemoteViews on a media
+        // notification and paints its own row from the TITLE/artist. Put
+        // the compact state markers in the title, the one line it shows.
+        String title = PlayerWidget.sTitle.isEmpty()
+                ? c.getString(R.string.app_label) : PlayerWidget.sTitle;
+        b.setContentTitle(title)
+         .setContentText(PlayerWidget.sArtist == null ? "" : PlayerWidget.sArtist)
+         .setSubText(sub)
          .setSmallIcon(R.drawable.ic_launcher)
          .setContentIntent(openPi)
          .setOnlyAlertOnce(true)
@@ -506,9 +587,29 @@ public class AudioService extends Service
                     c.getString(PlayerWidget.sFav
                             ? R.string.notif_unlike : R.string.notif_like),
                     act(c, PlayerWidget.ACTION_FAV, 6));
+        // Shuffle and loop as real notification actions: their label states
+        // the current mode, so the state is readable on any ROM (custom
+        // PlaybackState actions only paint on some of them).
+        b.addAction(R.drawable.ic_w_shuffle,
+                    c.getString(PlayerWidget.sShuffle
+                            ? R.string.notif_shuffle_on : R.string.notif_shuffle_off),
+                    act(c, PlayerWidget.ACTION_SHUFFLE, 4));
+        b.addAction(PlayerWidget.sRepeat == 2
+                            ? R.drawable.ic_w_repeat_one : R.drawable.ic_w_repeat,
+                    c.getString(PlayerWidget.sRepeat == 2
+                            ? R.string.notif_repeat_one
+                            : PlayerWidget.sRepeat == 1
+                                ? R.string.notif_repeat_all
+                                : R.string.notif_repeat_off),
+                    act(c, PlayerWidget.ACTION_REPEAT, 5));
+        RemoteViews views = buildViews(c,
+                title,
+                PlayerWidget.sArtist == null ? "" : PlayerWidget.sArtist);
+        b.setCustomContentView(views);
+        b.setCustomBigContentView(views);
         if (Build.VERSION.SDK_INT >= 21) {
             Notification.MediaStyle ms = new Notification.MediaStyle()
-                    .setShowActionsInCompactView(0, 1, 2);
+                    .setShowActionsInCompactView(0, 1, 2, 3);
             if (sSession != null)
                 ms.setMediaSession(sSession.getSessionToken());
             b.setStyle(ms);

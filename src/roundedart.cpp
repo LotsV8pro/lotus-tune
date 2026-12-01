@@ -381,12 +381,18 @@ void RoundedArt::tryNext(const QString &key, int index)
 
         {
             QMutexLocker lock(&m_mutex);
-            // The original photo is saved so it is not downloaded again if
-            // another part of the app asks for it at another size.
-            m_originals.insert(url, src);
+            // Keep the photo so another box size does not re-download it,
+            // but cap it: a full 544 px ARGB copy costs ~1.2 MB each and
+            // 24 of them added ~28 MB to the phone's native heap. The
+            // processed cover is small anyway, so 320 px is plenty.
+            QImage keep = src;
+            if (keep.width() > 320 || keep.height() > 320)
+                keep = keep.scaled(320, 320, Qt::KeepAspectRatio,
+                                   Qt::FastTransformation);
+            m_originals.insert(url, keep);
             m_originalOrder.removeAll(url);
             m_originalOrder << url;
-            while (m_originalOrder.size() > 24) {
+            while (m_originalOrder.size() > 8) {
                 m_originals.remove(m_originalOrder.takeFirst());
             }
         }

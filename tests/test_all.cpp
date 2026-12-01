@@ -99,6 +99,8 @@ private slots:
     void testLotusAccentOnLightBg();
     void testSettingsExportImport();
     void testKaraokeFrontInterpolated();
+    void testArtistNamesClickable();
+    void testDesktopStreamDownloaded();
     void testSearchLibraryTracks();
     void testRecentDedupBySong();
     void testUpdateHelpers();
@@ -373,6 +375,46 @@ void TestLotusTune::testVideoIdOf()
     QCOMPARE(catalog.videoIdOf("https://music.youtube.com/playlist?list=RDCLAK5uy_l"),
              QString(""));
     QCOMPARE(catalog.videoIdOf("no es una url"), QString(""));
+
+    // Listening time comes from QML with www.youtube.com URLs while the
+    // history stores music.youtube.com ones. Matching by video id is what
+    // makes "Más escuchado" accumulate real seconds. Use a fresh HOME so
+    // the entry does not leak into the other recent-history tests.
+    const QByteArray savedHome = qgetenv("HOME");
+    QTemporaryDir listenHome;
+    QVERIFY(listenHome.isValid());
+    qputenv("HOME", QFile::encodeName(listenHome.path()));
+    Catalog listenCatalog(&sources);
+    QVariantMap heard;
+    heard.insert(QStringLiteral("title"), QStringLiteral("Gasoline"));
+    heard.insert(QStringLiteral("artist"), QStringLiteral("Poppy"));
+    heard.insert(QStringLiteral("url"),
+                 QStringLiteral("https://music.youtube.com/watch?v=dQw4w9WgXcQ"));
+    listenCatalog.addRecent(heard);
+    QCOMPARE(listenCatalog.playedSeconds(
+                 QStringLiteral("https://www.youtube.com/watch?v=dQw4w9WgXcQ")),
+             0.0);
+    listenCatalog.notePlayed(
+        QStringLiteral("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), 12.5);
+    QCOMPARE(listenCatalog.playedSeconds(
+                 QStringLiteral("https://music.youtube.com/watch?v=dQw4w9WgXcQ")),
+             12.5);
+    // A different video must not take the same time.
+    QCOMPARE(listenCatalog.playedSeconds(
+                 QStringLiteral("https://www.youtube.com/watch?v=AAAAAAAAAAA")),
+             0.0);
+    // Playing the song again refreshes its metadata but must keep the
+    // seconds already heard, or "Más escuchado" resets on every replay.
+    QVariantMap again;
+    again.insert(QStringLiteral("title"), QStringLiteral("Gasoline"));
+    again.insert(QStringLiteral("artist"), QStringLiteral("Poppy (live)"));
+    again.insert(QStringLiteral("url"),
+                 QStringLiteral("https://music.youtube.com/watch?v=dQw4w9WgXcQ"));
+    listenCatalog.addRecent(again);
+    QCOMPARE(listenCatalog.playedSeconds(
+                 QStringLiteral("https://www.youtube.com/watch?v=dQw4w9WgXcQ")),
+             12.5);
+    qputenv("HOME", savedHome);
 
     // Downloaded local file: the real id comes from the sibling .info.json.
     QTemporaryDir dir;
@@ -1119,6 +1161,9 @@ void TestLotusTune::testJoinGluedProviderWords()
                   QStringLiteral("long")}),
         makeLine(QStringLiteral("Verte ya no esnada"),
                  {QStringLiteral("Verte"), QStringLiteral("esnada")}),
+        makeLine(QStringLiteral("lose it once again inaway"),
+                 {QStringLiteral("lose"), QStringLiteral("again"),
+                  QStringLiteral("inaway")}),
     };
     Lyrics::joinSplitWords(lines, QString());
     QCOMPARE(lines.at(0).text, QStringLiteral("Eternal rest in time"));
@@ -1130,6 +1175,9 @@ void TestLotusTune::testJoinGluedProviderWords()
              QStringLiteral("for far"));
     QCOMPARE(lines.at(2).words.at(1).toMap().value(QStringLiteral("text")).toString(),
              QStringLiteral("es nada"));
+    QCOMPARE(lines.at(3).text, QStringLiteral("lose it once again in away"));
+    QCOMPARE(lines.at(3).words.at(2).toMap().value(QStringLiteral("text")).toString(),
+             QStringLiteral("in away"));
 }
 
 // Apostrophised tokens and words split with a wrong letter. The plain line
@@ -2387,6 +2435,19 @@ void TestLotusTune::testKaraokeFrontInterpolated()
     const int writes = qml.count(QStringLiteral("karaokePos ="));
     QVERIFY2(writes == 1, "mas de un sitio escribe el frente del karaoke");
 
+    // The translation sits below the phrase. `measure` is the Text ruler
+    // with the same line pitch as `base`; using editBase.contentHeight (no
+    // lineHeight) put a wrapped two-line translation on top of the next
+    // lyric line.
+    QVERIFY(qml.contains(QStringLiteral("y: (rrow.karaokeRow ? measure.contentHeight")));
+    QVERIFY(qml.contains(QStringLiteral("? measure.contentHeight\n                                       : base.implicitHeight")));
+    QVERIFY(!qml.contains(QStringLiteral("y: (rrow.karaokeRow ? editBase.contentHeight")));
+    // No separate halo Text: on wrapped lines it drifted and read as a
+    // duplicate of the sung phrase. The outline lives on KaraokeText now.
+    QVERIFY(!qml.contains(QStringLiteral("id: halo")));
+    QVERIFY(qml.contains(QStringLiteral("component KaraokeText: Text {")));
+    QVERIFY(qml.contains(QStringLiteral("styleColor: lv.inkHalo")));
+
     // The search rank must read the "Cancion / Video" label from channel:
     // _kind is the same for both, so putting it first ranked live videos
     // above the actual song for queries like "Luka Violent Vir".
@@ -2465,6 +2526,163 @@ void TestLotusTune::testKaraokeFrontInterpolated()
     QVERIFY2(cinema.indexOf(QStringLiteral("presentationMode = false"),
                             close) > close,
              "el cine no vuelve al modo normal al cerrar");
+}
+
+// On desktop the resolver must download the stream to a local file: a bare
+// --get-url hands mpv a signed URL tied to another process/IP and playback
+// ends in "loading failed". The file name must differ per track so one
+// download cannot overwrite another between restarts.
+void TestLotusTune::testDesktopStreamDownloaded()
+{
+    QFile f(QStringLiteral(QT_TESTCASE_SOURCEDIR "/src/player.cpp"));
+    QVERIFY2(f.open(QIODevice::ReadOnly), "no se encontro player.cpp");
+    const QString src = QString::fromUtf8(f.readAll());
+    QVERIFY(src.contains(QStringLiteral("download = true;")));
+    QVERIFY(src.contains(QStringLiteral("--force-overwrites")));
+    QVERIFY(src.contains(QStringLiteral("qHash(url, 0x811c9dc5u)")));
+    QVERIFY(!src.contains(QStringLiteral("queryItemValue(\n                                  QStringLiteral(\"v\")).left(11)")));
+}
+
+// Every name of a collaboration must open its own artist page, on phone
+// and desktop. The old subtitle was one Text that only played the song.
+void TestLotusTune::testArtistNamesClickable()
+{
+    QFile f(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/HomePage.qml"));
+    QVERIFY2(f.open(QIODevice::ReadOnly), "no se encontro HomePage.qml");
+    const QString qml = QString::fromUtf8(f.readAll());
+    QVERIFY(qml.contains(QStringLiteral("signal artistRequested(string name)")));
+    QVERIFY(qml.contains(QStringLiteral("function artistNames(s)")));
+    QVERIFY(qml.contains(QStringLiteral("page.artistRequested(modelData)")));
+    QVERIFY(qml.contains(QStringLiteral("deskArtistRow.names")));
+    // TapHandler must sit above the tile MouseArea or the tap is eaten.
+    QVERIFY(qml.count(QStringLiteral("z: 2   // above the tile MouseArea")) == 2);
+
+    QFile m(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/Main.qml"));
+    QVERIFY2(m.open(QIODevice::ReadOnly), "no se encontro Main.qml");
+    const QString main = QString::fromUtf8(m.readAll());
+    QVERIFY(main.contains(QStringLiteral(
+        "onArtistRequested: (name) => root.openArtistByName(name)")));
+
+    // Home cards and the queue show the same collaboration text; both must
+    // split it into tappable names too.
+    QFile hc(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/HomeCard.qml"));
+    QVERIFY2(hc.open(QIODevice::ReadOnly), "no se encontro HomeCard.qml");
+    const QString card = QString::fromUtf8(hc.readAll());
+    QVERIFY(card.contains(QStringLiteral("signal artistRequested(string name)")));
+    QVERIFY(card.contains(QStringLiteral("card.artistRequested(modelData)")));
+
+    QFile qv(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/QueueView.qml"));
+    QVERIFY2(qv.open(QIODevice::ReadOnly), "no se encontro QueueView.qml");
+    const QString queue = QString::fromUtf8(qv.readAll());
+    QVERIFY(queue.contains(QStringLiteral("signal artistRequested(string name)")));
+    QVERIFY(queue.contains(QStringLiteral("qv.artistRequested(modelData)")));
+
+    // The fullscreen cinema had one Text + a MouseArea that swallowed the
+    // tap; each artist there must be tappable too.
+    QFile cinema(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/CinemaLeft.qml"));
+    QVERIFY2(cinema.open(QIODevice::ReadOnly), "no se encontro CinemaLeft.qml");
+    const QString cl = QString::fromUtf8(cinema.readAll());
+    QVERIFY(cl.contains(QStringLiteral("clArtistRow.names")));
+    QVERIFY(cl.contains(QStringLiteral("cl.artistRequested(modelData)")));
+    QVERIFY(!cl.contains(QStringLiteral("cl.artistRequested(cl.artist)")));
+
+    // The stream prefetch queue must survive a track change: clearing it
+    // on every startCurrent() left Android with no warmed next song.
+    QFile mm(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/Main.qml"));
+    QVERIFY2(mm.open(QIODevice::ReadOnly), "no se encontro Main.qml");
+    const QString mainQml = QString::fromUtf8(mm.readAll());
+    const int sc = mainQml.indexOf(QStringLiteral("function applyTrack(t)"));
+    const int nextFn = mainQml.indexOf(QStringLiteral("function noteListened()"), sc);
+    QVERIFY(sc > 0 && nextFn > sc);
+    QVERIFY(!mainQml.mid(sc, nextFn - sc).contains(
+        QStringLiteral("clearPrefetch()")));
+    QVERIFY(mainQml.mid(sc, nextFn - sc).contains(
+        QStringLiteral("prefetchAhead(queueIndex")));
+
+    // Fast skipping must load EVERY tapped song. The old 180 ms debounce
+    // swallowed taps made faster than that: the title changed but the
+    // audio stayed on the previous track and further taps did nothing.
+    const int st = mainQml.indexOf(QStringLiteral("function startCurrent()"));
+    QVERIFY(st > 0);
+    const int endFn = mainQml.indexOf(QStringLiteral("function prefetchAhead("), st);
+    QVERIFY(endFn > st);
+    const QString startBody = mainQml.mid(st, endFn - st);
+    QVERIFY(startBody.contains(QStringLiteral("root.applyTrack(t)")));
+    QVERIFY(!startBody.contains(QStringLiteral("loadDebounce")));
+    QVERIFY(!mainQml.contains(QStringLiteral("id: loadDebounce")));
+
+    // Disk writes / lyrics / prefetch cost 170-320 ms per skip on the
+    // phone. They must stay out of applyTrack() and be coalesced in
+    // settleTimer, or fast skipping freezes the UI.
+    const int at = mainQml.indexOf(QStringLiteral("function applyTrack(t)"));
+    const int after = mainQml.indexOf(QStringLiteral("property string _settledUrl"), at);
+    QVERIFY(at > 0 && after > at);
+    const QString immediate = mainQml.mid(at, after - at);
+    QVERIFY(immediate.contains(QStringLiteral("player.load(t.url)")));
+    QVERIFY(!immediate.contains(QStringLiteral("catalog.addRecent")));
+    QVERIFY(!immediate.contains(QStringLiteral("saveSession")));
+    QVERIFY(!immediate.contains(QStringLiteral("lyrics.fetch")));
+    QVERIFY(mainQml.contains(QStringLiteral("id: settleTimer")));
+
+    // The name must be set BEFORE player.load(): the user needs to know
+    // which song is coming while the stream is still resolving.
+    const int s2 = mainQml.indexOf(QStringLiteral("function startCurrent()"));
+    const int nameAt = mainQml.indexOf(QStringLiteral("currentTitle = t.title"), s2);
+    const int loadAt = mainQml.indexOf(QStringLiteral("root.applyTrack(t)"), s2);
+    QVERIFY(s2 > 0 && nameAt > s2 && loadAt > nameAt);
+
+    // No lyrics dim animation on track change: stacking it on fast skips
+    // lagged the cinema and hid the new song's name while it loaded.
+    QFile fs(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/FullscreenLyrics.qml"));
+    QVERIFY2(fs.open(QIODevice::ReadOnly), "no se encontro FullscreenLyrics.qml");
+    const QString cinemaQml = QString::fromUtf8(fs.readAll());
+    QVERIFY(!cinemaQml.contains(QStringLiteral("lyricsFade")));
+
+    // updateNowPlaying() writes JSON and calls JNI/MPRIS/Discord. Inside
+    // player.load()'s stateChanged it made skips cost up to 226 ms with
+    // high variance; it belongs to the coalesced settle.
+    const int st2 = mainQml.indexOf(QStringLiteral("function onStateChanged()"));
+    QVERIFY(st2 > 0);
+    const QString stateBody = mainQml.mid(st2, 260);
+    QVERIFY(!stateBody.contains(QStringLiteral("root.updateNowPlaying()")));
+    QVERIFY(mainQml.contains(QStringLiteral("id: diskTimer")));
+    QVERIFY(mainQml.contains(QStringLiteral("root._pendingDisk = t")));
+
+    // Discord/MPRIS/now-playing.json have no consumer on the phone. They
+    // must be skipped there so a track change does needless D-Bus + JSON.
+    const int np = mainQml.indexOf(QStringLiteral("function updateNowPlaying()"));
+    const int npEnd = mainQml.indexOf(QStringLiteral("function playTracks(list, idx, randomStart)"), np);
+    QVERIFY(np > 0 && npEnd > np);
+    const QString npBody = mainQml.mid(np, npEnd - np);
+    QVERIFY(npBody.contains(QStringLiteral("if (!root.isPhone)")));
+    QVERIFY(npBody.indexOf(QStringLiteral("discord.setActivity")) > npBody.indexOf(QStringLiteral("if (!root.isPhone)")));
+
+    // Guest mode: search/playback/radios/artists work without an account.
+    // "Me gusta" is hidden from both nav bars and a quiet label explains
+    // the mode instead of a blocking dialog.
+    QFile bn(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/BottomNav.qml"));
+    QVERIFY2(bn.open(QIODevice::ReadOnly), "no se encontro BottomNav.qml");
+    const QString nav = QString::fromUtf8(bn.readAll());
+    QVERIFY(nav.contains(QStringLiteral("property bool loggedIn: false")));
+    QVERIFY(nav.contains(QStringLiteral("id === \"liked\" && !bar.loggedIn")));
+    QFile sb(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/Sidebar.qml"));
+    QVERIFY2(sb.open(QIODevice::ReadOnly), "no se encontro Sidebar.qml");
+    QVERIFY(QString::fromUtf8(sb.readAll()).contains(
+        QStringLiteral("x.id !== \"liked\" || side.loggedIn")));
+    QFile hp(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/HomePage.qml"));
+    QVERIFY2(hp.open(QIODevice::ReadOnly), "no se encontro HomePage.qml");
+    const QString home = QString::fromUtf8(hp.readAll());
+    QVERIFY(home.contains(QStringLiteral("Modo invitado · inicia sesión para tus listas")));
+    QVERIFY(home.contains(QStringLiteral("visible: !page.ytmOk")));
+
+    // The "what's new" dialog must not show Android notes on desktop:
+    // Android changes live only in the APK and CHANGELOG-ANDROID.md.
+    const int n3 = mainQml.indexOf(QStringLiteral("function notes2_3_3()"));
+    const int n2 = mainQml.indexOf(QStringLiteral("function notes2_3_2()"), n3);
+    QVERIFY(n3 > 0 && n2 > n3);
+    const QString notes = mainQml.mid(n3, n2 - n3);
+    QVERIFY(notes.contains(QStringLiteral("root.isPhone")));
+    QVERIFY(notes.contains(QStringLiteral("Escritorio")));
 }
 
 QTEST_MAIN(TestLotusTune)

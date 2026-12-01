@@ -43,6 +43,7 @@ Item {
             bar.navigate(id)
     }
 
+    property bool loggedIn: false
     readonly property var allItems: ({
         home:      { id: "home",      label: qsTr("Inicio"),     icon: "logo",     w: 1.0, big: true },
         search:    { id: "search",    label: qsTr("Buscar"),     icon: "search",   w: 1.0, big: false },
@@ -59,6 +60,9 @@ Item {
             if (bar.allItems[id]) out.push(bar.allItems[id])
         })
         ;["liked", "downloads"].forEach(function (id) {
+            // "Me gusta" needs an account: guest mode hides it.
+            if (id === "liked" && !bar.loggedIn)
+                return
             if (bar.allItems[id]) out.push(bar.allItems[id])
         })
         return out

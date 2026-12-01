@@ -3,6 +3,7 @@
 #include "errortext.h"
 #include <QUrl>
 #include <QUrlQuery>
+#include <QSaveFile>
 
 #ifdef Q_OS_ANDROID
 #include <QAudioOutput>
@@ -22,7 +23,6 @@
 static jobject ltAndroidContext();
 static bool ltWidgetJava();
 static bool ltServiceJava();
-static bool ltLyricsWidgetJava();
 // Real duration of the downloaded audio (defined further below).
 static qint64 localAudioDurationMs(const QString &path);
 // Video id of a YouTube url (defined further below).
@@ -97,7 +97,14 @@ Player::Player(QObject *parent)
     connect(&m_connectTimer, &QTimer::timeout, this, &Player::tryConnect);
 
     m_posFlush.setSingleShot(true);
+#ifdef Q_OS_ANDROID
+    // The phone repaints the whole bar and the widget-free notification on
+    // every positionChanged. 300 ms is still smooth on the progress line
+    // and removes two UI wakeups per second while music plays.
+    m_posFlush.setInterval(300);
+#else
     m_posFlush.setInterval(240);
+#endif
     connect(&m_posFlush, &QTimer::timeout, this, [this] { emitPosition(true); });
 
     // On-disk cache of resolved streams: it is dumped in a deferred way so
@@ -285,8 +292,11 @@ void Player::saveStreamCache()
               [](const QPair<QString, qint64> &a, const QPair<QString, qint64> &b) {
                   return a.second > b.second;   // most recent first
               });
-    if (items.size() > 300)
-        items = items.mid(0, 300);
+    // 300 entries made every deferred save sort and serialise a big JSON
+    // on the UI thread. The cache is a convenience, not the library: 120
+    // recent streams are plenty and keep the write under a millisecond.
+    if (items.size() > 120)
+        items = items.mid(0, 120);
     QJsonObject o;
     for (const auto &p : items) {
         QJsonArray entry{m_resolved.value(p.first), double(p.second),
@@ -315,11 +325,14 @@ void Player::saveStreamCache()
     }
 #endif
     QDir().mkpath(QFileInfo(m_cacheFile).absolutePath());
-    QFile f(m_cacheFile);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    // Atomic write: the widget no longer reads this file, but the next
+    // launch does. A truncated write used to drop every cached stream and
+    // made the first song after a restart wait for the resolver again.
+    QSaveFile f(m_cacheFile);
+    if (!f.open(QIODevice::WriteOnly))
         return;
     f.write(QJsonDocument(o).toJson(QJsonDocument::Compact));
-    f.close();
+    f.commit();
 }
 
 void Player::setLastError(const QString &msg)
@@ -338,14 +351,6 @@ void Player::updateWidget(const QString &, const QString &, bool, bool, int,
 {
 }
 
-void Player::syncMediaProgress(double)
-{
-}
-
-void Player::updateLyricsWidget(const QString &, const QString &,
-                                const QString &)
-{
-}
 #endif
 
 void Player::startMpv()
@@ -429,7 +434,14 @@ void Player::startMpv()
     // If that happens it is resumed; if it is still stuck, the track is
     // reloaded at the same point. It also closes the end of track that
     // never reports.
+#ifdef Q_OS_ANDROID
+    // The backend needs a second or two to buffer after a track change;
+    // waking every second to check a frozen position added jank exactly
+    // when the user was swiping to the next song.
+    m_stallTimer.setInterval(1500);
+#else
     m_stallTimer.setInterval(1000);
+#endif
     connect(&m_stallTimer, &QTimer::timeout, this, [this] {
         if (!m_playing || !m_hasFile || m_loading) {
             m_stallTicks = 0;
@@ -501,10 +513,10 @@ void Player::startMpv()
         QJniObject::callStaticMethod<void>(
             "com/lotustuneremote/app/PlayerWidget", "attach",
             "(Landroid/content/Context;)V", ltAndroidContext());
-    if (ltLyricsWidgetJava())
-        QJniObject::callStaticMethod<void>(
-            "com/lotustuneremote/app/LyricsWidget", "attach",
-            "(Landroid/content/Context;)V", ltAndroidContext());
+    // No home widgets, but PlayerWidget is still the notification's action
+    // mailbox: its broadcast receiver writes the tapped action there and
+    // this timer is the only thing that consumes it. Without the poll the
+    // notification buttons would do nothing.
     if (ltWidgetJava() && !m_widgetPoll) {
         m_widgetPoll = new QTimer(this);
         m_widgetPoll->setInterval(400);
@@ -792,6 +804,19 @@ void Player::handleLine(const QByteArray &line)
 void Player::emitPosition(bool force)
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+#ifdef Q_OS_ANDROID
+    // The media session extrapolates between updates, so one correction
+    // per second keeps its clock honest without a JNI call on every paint.
+    static qint64 lastSync = 0;
+    if (now - lastSync >= 1000) {
+        lastSync = now;
+        jobject ctx = ltAndroidContext();
+        if (ctx && ltServiceJava())
+            QJniObject::callStaticMethod<void>(
+                "com/lotustuneremote/app/AudioService", "syncPosition",
+                "(Landroid/content/Context;)V", ctx);
+    }
+#endif
     if (!force) {
         if (now - m_lastPosEmit >= 240) {
             m_lastPosEmit = now;
@@ -1045,6 +1070,26 @@ void Player::clearPrefetch()
         if (!abandoned.isEmpty())
             qInfo() << "[player] prefetch cancelado" << abandoned;
     }
+#ifdef Q_OS_ANDROID
+    // The phone has no yt-dlp jobs: its prefetches live in these two
+    // queues. Without this, swiping through a list left old tracks queued
+    // behind the current one and they kept resolving (and downloading)
+    // long after the user had changed context.
+    for (int i = m_apWanted.size() - 1; i >= 0; --i) {
+        const QString u = m_apWanted.at(i);
+        if (!m_pendingLoadUrl.isEmpty()
+                && videoIdOf(u) == videoIdOf(m_pendingLoadUrl))
+            continue;
+        m_apWanted.removeAt(i);
+        qInfo() << "[player] prefetch cancelado (cadena)" << u;
+    }
+    for (int i = m_audioQueue.size() - 1; i >= 0; --i) {
+        const QString u = m_audioQueue.at(i).first;
+        if (!m_currentUrl.isEmpty() && videoIdOf(u) == videoIdOf(m_currentUrl))
+            continue;
+        m_audioQueue.removeAt(i);
+    }
+#endif
 }
 
 // Entry into the pre-resolution queues. The "front" queue (hover) has
@@ -1155,6 +1200,15 @@ QString Player::takeNextResolve(bool &front)
 void Player::startResolve(ResolveJob *job, const QString &url, bool front,
                           bool download)
 {
+#ifdef Q_OS_ANDROID
+    Q_UNUSED(download);   // the app's own chain does not use yt-dlp
+#else
+    // On desktop a bare --get-url is not enough: the signed URL is tied to
+    // the resolver's IP and mpv gets "loading failed" when it opens it from
+    // its own process. Downloading once into the cache makes every play a
+    // local file, which also survives a network change and a restart.
+    download = true;
+#endif
     job->front = front;
     job->download = download;
     job->start = QDateTime::currentMSecsSinceEpoch();
@@ -1166,10 +1220,16 @@ void Player::startResolve(ResolveJob *job, const QString &url, bool front,
     if (download) {
         // The signed URL is tied to one IP: downloading here and playing a
         // local file avoids the 403 mpv gets when it opens that URL itself.
+        QString id = QUrlQuery(QUrl(url)).queryItemValue(QStringLiteral("v"));
+        if (id.size() != 11) {
+            // A playlist/radio url has no `v` (or a different one): a hash
+            // of the full url keeps every track in its own file. A shared
+            // audio_.webm made one song overwrite another and the restart
+            // played a different version than the one in the queue.
+            id = QString::number(qHash(url, 0x811c9dc5u), 16);
+        }
         const QString out = AppPaths::cacheDir() + QStringLiteral("/audio_")
-                            + QUrlQuery(QUrl(url)).queryItemValue(
-                                  QStringLiteral("v")).left(11)
-                            + QStringLiteral(".webm");
+                            + id.left(16) + QStringLiteral(".webm");
         QDir().mkpath(AppPaths::cacheDir());
         job->downloadPath = out;
         args << QStringLiteral("--force-overwrites")
@@ -2165,10 +2225,15 @@ void Player::onApiReply(QNetworkReply *reply, const QString &url)
         // refresh gives a fresh visitor token and a new player JS; without
         // it the download failed with "sin formato de audio firmado" until
         // the app was restarted.
+        // A status of OK with no signed format is NOT a stale boot: the
+        // three clients were already tried above. Refreshing the 2.7 MB
+        // player JS and the visitor token for every such track added ~3 s
+        // per song and made swiping feel frozen. Only a real rejection
+        // (UNPLAYABLE / ERROR / LOGIN_REQUIRED, or no status at all) needs
+        // a fresh boot.
         if (!m_retriedBoot && (pStatus == QStringLiteral("UNPLAYABLE")
                                || pStatus == QStringLiteral("ERROR")
                                || pStatus == QStringLiteral("LOGIN_REQUIRED")
-                               || pStatus == QStringLiteral("OK")
                                || pStatus.isEmpty())) {
             m_retriedBoot = true;
             m_visitor.clear();
@@ -2676,13 +2741,6 @@ static bool ltServiceJava()
     return ok;
 }
 
-static bool ltLyricsWidgetJava()
-{
-    static const bool ok = QJniObject::isClassAvailable(
-        "com/lotustuneremote/app/LyricsWidget");
-    return ok;
-}
-
 // The widget and the notification send actions through a volatile inbox
 // polled here: that way the UI thread never blocks waiting for Java.
 static jobject ltAndroidContext()
@@ -2722,34 +2780,6 @@ void Player::updateWidget(const QString &title, const QString &artist,
     if (ctx && ltServiceJava())
         QJniObject::callStaticMethod<void>(
             "com/lotustuneremote/app/AudioService", "refresh",
-            "(Landroid/content/Context;)V", ctx);
-}
-
-void Player::updateLyricsWidget(const QString &prev, const QString &line,
-                                const QString &next)
-{
-    if (!ltLyricsWidgetJava())
-        return;                         // APK without the lyrics widget
-    const QJniObject jp = QJniObject::fromString(prev.left(400));
-    const QJniObject jl = QJniObject::fromString(line.left(400));
-    const QJniObject jn = QJniObject::fromString(next.left(400));
-    QJniObject::callStaticMethod<void>(
-        "com/lotustuneremote/app/LyricsWidget", "update",
-        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
-        jp.object(), jl.object(), jn.object());
-}
-
-void Player::syncMediaProgress(double position)
-{
-    if (!ltWidgetJava())
-        return;
-    const qint64 ms = qint64(position * 1000.0);
-    QJniObject::callStaticMethod<void>(
-        "com/lotustuneremote/app/PlayerWidget", "progress", "(J)V", jlong(ms));
-    jobject ctx = ltAndroidContext();
-    if (ctx && ltServiceJava())
-        QJniObject::callStaticMethod<void>(
-            "com/lotustuneremote/app/AudioService", "syncPosition",
             "(Landroid/content/Context;)V", ctx);
 }
 

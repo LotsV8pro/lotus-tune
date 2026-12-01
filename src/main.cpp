@@ -637,6 +637,8 @@ int main(int argc, char *argv[])
     }
 #endif
 
+    QElapsedTimer bootClock;
+    bootClock.start();
     QQmlApplicationEngine engine;
 
     // The QML of the app is compiled into the binary under /LotusTune (see
@@ -916,6 +918,8 @@ int main(int argc, char *argv[])
         dumpErrors(component);
         return 1;
     }
+    qInfo() << "[boot] QML loaded and root created in"
+            << bootClock.elapsed() << "ms";
     g_mainWindow = qobject_cast<QQuickWindow *>(root);
     if (g_mainWindow)
         g_mainWindow->installEventFilter(new MouseNavFilter(root, g_mainWindow));

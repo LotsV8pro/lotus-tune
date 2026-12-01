@@ -22,6 +22,7 @@ Item {
 
     signal playRequested(var list, int index)
     signal navigateRequested(string page)
+    signal artistRequested(string name)
     signal openSettingsRequested()
     signal openLauncherRequested()
     // Asks to open a list from the catalogue. `play` = play it as soon as
@@ -288,6 +289,7 @@ Item {
         refreshSearchHistory()
         refreshPicks()
         refreshRecCards()
+        refreshMostListened()
         // On a cold start the radio prefetch competes with the window and
         // with the mini-player cover. Give the first frames to the UI and
         // only then warm the radios in the background.
@@ -319,12 +321,12 @@ Item {
         const liked = catalog.likedTracks || []
         for (var i = 0; i < liked.length && out.length < 10; i++) {
             const t = liked[i]
-            const artist = t.artist || ""
+            const artist = page.firstArtist(t.artist)
             if (!artist || seen[artist])
                 continue
             seen[artist] = true
             out.push({ kind: "radio", title: qsTr("Radio de %1").arg(artist),
-                       sub: t.title || qsTr("Tus favoritos"), icon: "radio",
+                       sub: qsTr("De tus favoritos"), icon: "radio",
                        trackId: page.videoId(t.url), thumb: t.thumb || "",
                        artist: artist })
         }
@@ -333,21 +335,22 @@ Item {
         // radios shown are the ones actually listened to the most.
         const counts = {}
         for (var n = 0; n < rec.length; n++) {
-            const an = rec[n].artist || ""
+            const an = page.firstArtist(rec[n].artist)
             if (an)
                 counts[an] = (counts[an] || 0) + 1
         }
         const ranked = rec.slice().sort(function (a, b) {
-            return (counts[b.artist || ""] || 0) - (counts[a.artist || ""] || 0)
+            return (counts[page.firstArtist(b.artist)] || 0)
+                   - (counts[page.firstArtist(a.artist)] || 0)
         })
         for (var j = 0; j < ranked.length && out.length < 10; j++) {
             const t = ranked[j]
-            const artist = t.artist || ""
+            const artist = page.firstArtist(t.artist)
             if (!artist || seen[artist])
                 continue
             seen[artist] = true
             out.push({ kind: "radio", title: qsTr("Radio de %1").arg(artist),
-                       sub: t.title || qsTr("Mix de YouTube"), icon: "radio",
+                       sub: qsTr("Basada en lo que escuchas"), icon: "radio",
                        trackId: page.videoId(t.url), thumb: t.thumb || "",
                        artist: artist })
         }
@@ -365,6 +368,27 @@ Item {
                 catalog.ensureArtistThumb(d.artist)
         }
         return out
+    }
+
+    // Splits a collaboration into the individual names so each one can
+    // open its own artist page. Featuring/conjunction words are dropped.
+    function artistNames(s) {
+        const raw = String(s || "").trim()
+        if (!raw)
+            return []
+        return raw.split(/\s*(?:,|;|\s+y\s+|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+with\s+|\s+con\s+)/i)
+                  .map(function (x) { return x.trim() })
+                  .filter(function (x) { return x.length > 0 })
+    }
+
+    // YouTube Music stores collaborations as one artist string ("A y B",
+    // "A, B", "A & B", "A feat. B"). A radio is built from ONE artist, so
+    // keep only the first name for both the title and the face lookup.
+    function firstArtist(s) {
+        let a = String(s || "").trim()
+        a = a.split(/\s+(?:feat\.?|ft\.?|con|y|with|&)\s+/i)[0]
+        a = a.split(/[,;]/)[0]
+        return a.trim()
     }
 
     // Opens a recommendation. It returns true if it started the opening
@@ -461,6 +485,31 @@ Item {
     // really changes: same content => same model object => the
     // cards are not recycled for free.
     property var recCardsCache: []
+
+    // "Más escuchado" lives in its own section, not among the generic
+    // recommendations. It uses real seconds when there are any; until
+    // then the latest heard song stands in so the section is not empty.
+    property var mostListenedCache: null
+    function refreshMostListened() {
+        let t = null
+        if (typeof catalog.mostListened === "function") {
+            const top = catalog.mostListened(1)
+            if (top.length && top[0].url)
+                t = top[0]
+        }
+        if (!t) {
+            const rec0 = (typeof catalog !== "undefined") ? catalog.recent || [] : []
+            for (let r = 0; r < rec0.length; r++) {
+                if (rec0[r].url && rec0[r].title) { t = rec0[r]; break }
+            }
+        }
+        const next = t ? { title: t.title || "", artist: t.artist || "",
+                           url: t.url, thumb: t.thumb || "",
+                           id: page.videoId(t.url) } : null
+        if (JSON.stringify(next) !== JSON.stringify(page.mostListenedCache))
+            page.mostListenedCache = next
+    }
+
     function refreshRecCards() {
         const cur = page.recCards()
         if (!page.sameCards(cur, page.recCardsCache))
@@ -503,7 +552,7 @@ Item {
     // When Home is shown (and when the history changes, which rebuilds
     // the cards) the prefetch round is started.
     onVisibleChanged: if (visible) {
-        refreshSearchHistory(); refreshPicks(); refreshRecCards()
+        refreshSearchHistory(); refreshPicks(); refreshRecCards(); refreshMostListened()
         if (!page.firstShow)
             page.startRecPrefetch()
     }
@@ -511,6 +560,9 @@ Item {
     Connections {
         target: catalog
         function onLibraryChanged() { if (page.visible) { refreshPicks(); refreshRecCards(); page.startRecPrefetch() } }
+        // Listening seconds tick every 5 s: only this one card needs a
+        // refresh. Rebuilding the other sections here made them jump.
+        function onListenTimeChanged() { if (page.visible) refreshMostListened() }
         // An artist photo arrived: the card of their radio takes it.
         function onArtistThumbReady(name, thumb) {
             if (page.visible && thumb)
@@ -739,6 +791,17 @@ Item {
                         onClicked: { if (typeof sfx !== "undefined") sfx.play("tap"); page.openLauncherRequested() }
                     }
                 }
+            }
+
+            // Quiet guest label: search, playback, radios and artists work
+            // without an account; only the personal lists need sign-in.
+            Text {
+                Layout.fillWidth: true
+                visible: !page.ytmOk
+                text: qsTr("Modo invitado · inicia sesión para tus listas")
+                color: Theme.tFaint(Sys.bg, Sys.text)
+                font.pixelSize: Theme.tXs
+                elide: Text.ElideRight
             }
 
             // ---- recent searches: compact chip row under the search box -
@@ -1014,13 +1077,49 @@ Item {
                                     elide: Text.ElideRight
                                     maximumLineCount: 2
                                 }
-                                Text {
+                                // Each artist of a collaboration opens its
+                                // own page; a single tap on the old Text
+                                // only played the song.
+                                Flow {
+                                    id: artistRow
+                                    z: 2   // above the tile MouseArea
                                     Layout.fillWidth: true
-                                    text: pickRow.modelData.sub || ""
-                                    color: Theme.tDim(Sys.bg, Sys.text)
-                                    font.pixelSize: Theme.tXs
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 1
+                                    Layout.preferredHeight: Theme.tXs * 1.6
+                                    spacing: 4
+                                    readonly property var names: page.artistNames(
+                                        pickRow.modelData.kind === "track"
+                                        ? pickRow.modelData.sub : "")
+                                    Repeater {
+                                        model: artistRow.names
+                                        delegate: Text {
+                                            text: modelData
+                                               + (index < artistRow.names.length - 1
+                                                  ? " · " : "")
+                                            color: Theme.tDim(Sys.bg, Sys.text)
+                                            font.pixelSize: Theme.tXs
+                                            font.underline: artistMa.containsMouse
+                                            TapHandler {
+                                                id: artistMa
+                                                onTapped: {
+                                                    if (typeof sfx !== "undefined")
+                                                        sfx.play("tap")
+                                                    page.artistRequested(modelData)
+                                                }
+                                            }
+                                            HoverHandler {
+                                                cursorShape: Qt.PointingHandCursor
+                                            }
+                                        }
+                                    }
+                                    // Plain subtitle for lists and radios.
+                                    Text {
+                                        visible: artistRow.names.length === 0
+                                        text: pickRow.modelData.sub || ""
+                                        color: Theme.tDim(Sys.bg, Sys.text)
+                                        font.pixelSize: Theme.tXs
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
                                 }
                             }
 
@@ -1067,13 +1166,43 @@ Item {
                                         elide: Text.ElideRight
                                         maximumLineCount: 1
                                     }
-                                    Text {
+                                    Flow {
+                                        id: deskArtistRow
+                                        z: 2   // above the tile MouseArea
                                         Layout.fillWidth: true
-                                        text: pickRow.modelData.sub || ""
-                                        color: Theme.tDim(Sys.bg, Sys.text)
-                                        font.pixelSize: Theme.tSm
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 1
+                                        Layout.preferredHeight: Theme.tSm * 1.6
+                                        spacing: 4
+                                        readonly property var names: page.artistNames(
+                                            pickRow.modelData.kind === "track"
+                                            ? pickRow.modelData.sub : "")
+                                        Repeater {
+                                            model: deskArtistRow.names
+                                            delegate: Text {
+                                                text: modelData
+                                                   + (index < deskArtistRow.names.length - 1
+                                                      ? " · " : "")
+                                                color: Theme.tDim(Sys.bg, Sys.text)
+                                                font.pixelSize: Theme.tSm
+                                                TapHandler {
+                                                    onTapped: {
+                                                        if (typeof sfx !== "undefined")
+                                                            sfx.play("tap")
+                                                        page.artistRequested(modelData)
+                                                    }
+                                                }
+                                                HoverHandler {
+                                                    cursorShape: Qt.PointingHandCursor
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            visible: deskArtistRow.names.length === 0
+                                            text: pickRow.modelData.sub || ""
+                                            color: Theme.tDim(Sys.bg, Sys.text)
+                                            font.pixelSize: Theme.tSm
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
+                                        }
                                     }
                                 }
                             }
@@ -1094,6 +1223,55 @@ Item {
                                 onClicked: { if (typeof sfx !== "undefined") sfx.play("tap"); page.openQuickPick(pickRow.modelData, false) }
                             }
                         }
+                    }
+                }
+            }
+
+            // ---- most listened — its own section -------------------------
+            Island {
+                Layout.fillWidth: true
+                spacing: Theme.s3
+                visible: page.viewMode === 0 && page.mostListenedCache !== null
+
+                SectionTitle {
+                    Layout.fillWidth: true
+                    icon: "chart"
+                    text: qsTr("Más escuchado")
+                }
+
+                // A radio seeded by the most-listened song: one compact
+                // card, no empty strip across the rest of the page.
+                ListView {
+                    Layout.preferredWidth: page.deckCardWidth
+                    Layout.preferredHeight: page.rowHeight
+                    orientation: ListView.Horizontal
+                    clip: true
+                    model: page.mostListenedCache ? [page.mostListenedCache] : []
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    delegate: HomeCard {
+                        required property var modelData
+                        cardWidth: page.deckCardWidth
+                        title: qsTr("Radio de %1").arg(modelData.title)
+                        subtitle: qsTr("Basada en lo más escuchado")
+                        icon: "radio"
+                        badge: "RADIO"
+                        thumb: modelData.thumb
+                               || (modelData.id
+                                   ? "https://i.ytimg.com/vi/" + modelData.id
+                                     + "/hq2.jpg" : "")
+                        coverA: page.coverA(modelData.title)
+                        coverB: page.coverB(modelData.title)
+                        onClicked: {
+                            if (typeof sfx !== "undefined") sfx.play("tap")
+                            page.openRec({ kind: "radio", title: modelData.title,
+                                           artist: modelData.artist,
+                                           trackId: modelData.id,
+                                           thumb: modelData.thumb }, false)
+                        }
+                        onPlayClicked: page.openRec({ kind: "radio",
+                            title: modelData.title, artist: modelData.artist,
+                            trackId: modelData.id, thumb: modelData.thumb }, true)
                     }
                 }
             }

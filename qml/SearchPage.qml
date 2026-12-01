@@ -309,11 +309,18 @@ Item {
 
     // External API (History chips in Home): it fills the field and searches.
     function startSearch(q) {
+        // Assigning the text fires onTextChanged, which restarted the
+        // debounce and launched the SAME query a second time ~400 ms later.
+        // One chip tap must cost one API call.
+        page._settingText = true
         input.text = String(q || "")
+        page._settingText = false
         runSearch()
         input.forceActiveFocus()
         input.selectAll()
     }
+
+    property bool _settingText: false
 
     // ---- search history (appcfg, "searchHistory" key) -------------------
     // JSON: [{ "q": text, "t": timestamp }...], max 20, no duplicates.
@@ -441,6 +448,10 @@ Item {
                     // there are still
                     // not enough characters it does not search (the wait is cancelled).
                     onTextChanged: {
+                        if (page._settingText) {
+                            debounceTimer.stop()
+                            return
+                        }
                         if (input.text.trim().length < page.minQuery) {
                             debounceTimer.stop()
                             page.pendingQuery = ""

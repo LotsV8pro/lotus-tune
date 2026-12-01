@@ -50,19 +50,11 @@ Rectangle {
     // The app is in the foreground (see RightPanel).
     property bool appActive: true
     property string title: ""
-    // Crossfade of the lyrics on a track change: dip, then let the new
-    // lines fade back in (LyricsView swaps its content in the same frame).
+    // No crossfade on track change: the dip made the new song's name and
+    // lyrics unreadable while the stream was still resolving, and a burst
+    // of swipes stacked animations and lagged the cinema. The view swaps
+    // its lines in one frame, so there is nothing to hide.
     property real lyricsOpacity: 1
-    onTitleChanged: {
-        if (!fl.open)
-            return
-        lyricsFade.restart()
-    }
-    SequentialAnimation {
-        id: lyricsFade
-        NumberAnimation { target: fl; property: "lyricsOpacity"; to: 0.25; duration: Theme.fastMs; easing.type: Easing.OutCubic }
-        NumberAnimation { target: fl; property: "lyricsOpacity"; to: 1; duration: Theme.medMs; easing.type: Easing.OutCubic }
-    }
     property string artist: ""
     property string thumb: ""
     // YouTube ID of the current track: the big artwork needs it to
@@ -70,6 +62,7 @@ Rectangle {
     // 120 px).
     property string videoId: ""
     property bool playing: false
+    property bool loading: false
     property real position: 0
     property real duration: 0
     // Kept for API compatibility even though the transport lives in the
@@ -438,6 +431,7 @@ Rectangle {
                 thumb: fl.thumb
                 videoId: fl.videoId
                 playing: fl.playing
+                loading: fl.loading
                 position: fl.position
                 duration: fl.duration
                 shuffleOn: fl.shuffleOn
@@ -533,6 +527,7 @@ Rectangle {
                 thumb: fl.thumb
                 videoId: fl.videoId
                 playing: fl.playing
+                loading: fl.loading
                 position: fl.position
                 duration: fl.duration
                 shuffleOn: fl.shuffleOn

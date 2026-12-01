@@ -1031,6 +1031,10 @@ Window {
         if (page === "library")
             return activeSourceName() ? qsTr("Fuente activa: %1").arg(activeSourceName())
                                       : qsTr("Tus listas y descargas")
+        // Guest mode is a quiet label, not a dialog: search, playback,
+        // radios and artists work without an account.
+        if (root.ytmState() !== "ok" && root.ytmState() !== "waiting")
+            return qsTr("Modo invitado · inicia sesión para tus listas")
         return ""
     }
 
@@ -1927,6 +1931,7 @@ Window {
     // QA: `--page=home|search|library`, `--src=ytm|soundcloud`,
     //     `--settings`, `--launcher`, `--accent=#rrggbb` ('' clears the override)
     Component.onCompleted: {
+        console.log("[boot] Main.onCompleted start", Date.now())
         // The new versions of the app are looked up in the repository.
         if (typeof updates !== "undefined")
             updateTimer.start()
@@ -2102,7 +2107,10 @@ Window {
             downloads.setFolder(cfgGet("downloadFolder"))
 
         // Restores the last session (queue + track PAUSED + volume + repeat).
-        root.restoreSession(cliOpen)
+        // On the phone this filled the queue, updated the notification and
+        // started a lyrics lookup inside Component.onCompleted, holding the
+        // first frame for 3.5 s. Defer it until the window is already up.
+        Qt.callLater(function() { root.restoreSession(cliOpen) })
 
         // First start after an update: what changed, once per version. It
         // waits a moment so it does not fight with the window opening (on a
@@ -2122,6 +2130,7 @@ Window {
             }
             Qt.callLater(function() { root.whatsNewOpen = true })
         }
+        console.log("[boot] Main.onCompleted end", Date.now())
     }
 
     // Esc "back": closes overlays/panel or leaves fullscreen.
@@ -2509,7 +2518,7 @@ Window {
             title: String(root.currentTitle || ""),
             artist: String(root.currentArtist || ""),
             url: vid !== "" ? "https://www.youtube.com/watch?v=" + vid
-                             : String(player.currentUrl()),
+                             : String(player.currentUrl || ""),
             thumb: String(root.currentThumb || ""),
             cover: String(root.currentThumb || ""),
             duration: Number(player.duration || 0),
@@ -3139,6 +3148,8 @@ Window {
         mpris.setShuffle(shuffle)
         toast(shuffle ? qsTr("Aleatorio activado") : qsTr("Aleatorio desactivado"))
         root.saveSession()
+        // Repaint the notification button right away, not on the next song.
+        root.updateNowPlaying()
     }
 
     // Extracts the videoId (youtube.com/watch?v= / youtu.be/ /
@@ -3181,6 +3192,7 @@ Window {
         toast(root.repeatMode === 0 ? qsTr("Repetición desactivada")
             : root.repeatMode === 1 ? qsTr("Repetir la lista") : qsTr("Repetir la canción"))
         root.saveSession()
+        root.updateNowPlaying()
     }
 
     // Lyrics compensation (seconds). It is saved in the config, sent to
@@ -3333,10 +3345,13 @@ Window {
                                         publishArtist, root.currentVideoId)
                 lyrics.setPublishedArt(root.currentThumb)
             }
-            mpris.updateMetadata(root.currentTitle, publishArtist, "", dur, root.currentThumb)
-            // Publish a plain JSON file for desktop bars and OBS: no socket,
-            // no auth, just read ~/.local/state/lotus-tune/now-playing.json.
-            if (typeof appcfg !== "undefined") {
+            // MPRIS and the now-playing.json file are desktop-only. On the
+            // phone they did D-Bus and JSON writes for nobody, adding cost
+            // to every track change.
+            if (!root.isPhone) {
+                mpris.updateMetadata(root.currentTitle, publishArtist, "", dur, root.currentThumb)
+            }
+            if (!root.isPhone && typeof appcfg !== "undefined") {
                 const np = {
                     app: "lotus-tune",
                     title: String(root.currentTitle || ""),
@@ -3350,7 +3365,7 @@ Window {
                 appcfg.writeNowPlaying(JSON.stringify(np))
             }
         }
-        if (typeof appcfg !== "undefined"
+        if (!root.isPhone && typeof appcfg !== "undefined"
             && root.npPlaying !== player.playing) {
             root.npPlaying = player.playing
             const np = {
@@ -3365,13 +3380,22 @@ Window {
             }
             appcfg.writeNowPlaying(JSON.stringify(np))
         }
-        discord.setActivity(root.currentTitle, root.displayArtist(root.currentTitle, root.currentArtist), "", root.currentThumb,
-                            player.position, dur, player.playing)
-        // stopped=false on EVERY call: default parameters are not filled in
-        // when invoking from QML (Qt demands all the arguments) and
-        // without this "Insufficient arguments" showed up in the log.
-        mpris.updatePlayback(player.playing, player.position, false)
-        mpris.updateVolume(player.volume)
+        // Discord and MPRIS have no consumer on the phone.
+        if (!root.isPhone) {
+            discord.setActivity(root.currentTitle, root.displayArtist(root.currentTitle, root.currentArtist), "", root.currentThumb,
+                                player.position, dur, player.playing)
+            // stopped=false on EVERY call: default parameters are not
+            // filled in when invoking from QML (Qt demands all arguments).
+            mpris.updatePlayback(player.playing, player.position, false)
+            mpris.updateVolume(player.volume)
+        }
+        // The home widgets are gone; this only refreshes the Android
+        // notification, which shares the same state object.
+        if (typeof player.updateWidget === "function")
+            player.updateWidget(root.currentTitle, root.currentArtist,
+                                player.playing, root.shuffle, root.repeatMode,
+                                root.currentLiked, root.currentThumb,
+                                player.position, dur)
         root.fetchLyrics()
     }
 
@@ -3438,51 +3462,92 @@ Window {
     // track really plays, so it cannot loop forever on a full-blocked queue.
     property int _blockedSkips: 0
 
-    // Skipping several tracks quickly must resolve ONLY the last one:
-    // Qt.callLater runs at the next event, before the next tap arrives, so
-    // every intermediate song still fetched lyrics + audio and the UI felt
-    // sluggish. A short debounce collapses the burst into one load.
-    property string _loadUrl: ""
-    Timer {
-        id: loadDebounce
-        interval: 180
-        onTriggered: root.commitLoad()
-    }
-    function commitLoad() {
-        const url = root._loadUrl
-        if (!url)
-            return
-        const item = root.findQueueItem(url)
-        if (item)
-            root.applyTrack(item)
-    }
-    function findQueueItem(url) {
-        for (let i = 0; i < queue.count; i++) {
-            const q = queue.get(i)
-            if (q && q.url === url)
-                return q
-        }
-        return null
-    }
+    // ONLY what the user SEES and HEARS. Disk writes, lyrics lookups and
+    // prefetch used to run here: 170-320 ms per skip on the phone froze the
+    // UI when skipping quickly. They now run once, when the song STARTs
+    // playing (settlePlayback), so intermediate skips cost almost nothing.
     function applyTrack(t) {
+        player.hintDuration = Number(t.duration || 0)
+        player.load(t.url)
+        root.settlePlayback(t)
+    }
+
+    // Runs once per song that actually starts, not once per tap.
+    property string _settledUrl: ""
+    property var _pendingSettle: null
+    function settlePlayback(t) {
+        if (!t || !t.url)
+            return
+        // Coalesce a burst of skips: only the last song gets the heavy
+        // history/lyrics/session work, and only after the UI has stopped
+        // being tapped.
+        root._pendingSettle = t
+        settleTimer.restart()
+    }
+    property var _pendingDisk: null
+    Timer {
+        id: settleTimer
+        interval: 220
+        repeat: false
+        onTriggered: {
+            const t = root._pendingSettle
+            root._pendingSettle = null
+            if (t && root._settledUrl !== t.url) {
+                root._settledUrl = t.url
+                settleNow(t)
+            }
+        }
+    }
+
+    // Disk writes are a second, later step: writing library.json and the
+    // session in the same frame as the lyrics/notification caused a small
+    // hitch right after the song change. 700 ms later the UI is idle.
+    Timer {
+        id: diskTimer
+        interval: 700
+        repeat: false
+        onTriggered: {
+            const t = root._pendingDisk
+            root._pendingDisk = null
+            if (!t)
+                return
+            catalog.addRecent({ title: t.title, artist: t.artist, url: t.url,
+                                duration: t.duration, source: t.source, thumb: t.thumb || "",
+                                setId: t.setId || "" })
+            root.saveSession()
+        }
+    }
+
+    function settleNow(t) {
         if (root.lyricsEnabled && root.currentTitle) {
             applyCalibratedOffset()
             lyrics.fetch(root.currentArtist, root.currentTitle,
                          Number(t.duration || 0), root.currentVideoId)
         }
-        // Do not clear the prefetch queue here: it was just filled with the
-        // upcoming tracks and clearing it on every change left Android with
-        // nothing resolved when the next song started. load() takes priority
-        // and enqueueResolve() dedupes, so the queued songs keep warming.
-        player.hintDuration = Number(t.duration || 0)
-        player.load(t.url)
         prefetchAhead(queueIndex, root.prefetchCount)
-        catalog.addRecent({ title: t.title, artist: t.artist, url: t.url,
-                            duration: t.duration, source: t.source, thumb: t.thumb || "",
-                            setId: t.setId || "" })
         root.updateNowPlaying()
-        root.saveSession()
+        root._pendingDisk = t
+        diskTimer.restart()
     }
+    // Counts real listening seconds. The old version compared positions
+    // across track changes and never fired; adding one tick of "heard"
+    // time is enough for "Más escuchado" to rank by seconds, not plays.
+    function noteListened() {
+        if (typeof catalog === "undefined" || typeof player === "undefined")
+            return
+        const url = String(player.currentUrl || "")
+        if (url && player.playing)
+            catalog.notePlayed(url, 5)
+    }
+
+    Timer {
+        id: listenedTimer
+        interval: 5000
+        repeat: true
+        running: player.playing
+        onTriggered: root.noteListened()
+    }
+
     function startCurrent() {
         if (queueIndex < 0 || queueIndex >= queue.count)
             return
@@ -3498,6 +3563,7 @@ Window {
             return
         }
         root._blockedSkips = 0
+        root.noteListened()
         currentTitle = t.title
         const rawArtist = String(t.artist || "")
         currentArtist = root.looksLikePlayCount(rawArtist) ? "" : root.cleanArtist(rawArtist)
@@ -3512,13 +3578,12 @@ Window {
                             ? catalog.isLiked(root.currentVideoId)
                             : t.liked === true
         root.lyricsKey = ""
-        // Everything visible (title/artwork above) is already updated in
-        // this frame. The heavy part is debounced: skipping fast changes
-        // queueIndex several times and only the LAST track must be loaded.
-        // One common path serves the bar buttons, the swipe, the cinema
-        // controls, the shortcuts and the widget.
-        root._loadUrl = t.url
-        loadDebounce.restart()
+        // Load NOW. The old 180 ms debounce dropped every load when the
+        // user skipped faster than that: the title changed but the audio
+        // stayed on the previous song and further taps did nothing until
+        // the timer finally fired. enqueueResolve() and beginChain() already
+        // dedupe, so an immediate load costs nothing extra.
+        root.applyTrack(t)
     }
 
     // Pre-resolves up to `n` tracks from `from` in the queue (in series,
@@ -3838,7 +3903,11 @@ Window {
         }
         // Keeps Discord/MPRIS up to date and fine tunes the lyrics when
         // the real duration arrives or the playback state changes.
-        function onStateChanged() { root.updateNowPlaying() }
+        function onStateChanged() {
+            // updateNowPlaying() writes JSON, talks JNI/MPRIS/Discord:
+            // doing it inside player.load() made skips cost up to 226 ms
+            // with high variance. It is part of the coalesced settle now.
+        }
         // The volume changes often (slider/keys): it is saved with a
         // debounce.
         function onVolumeChanged() { sessionSaveTimer.restart() }
@@ -3882,11 +3951,13 @@ Window {
         onTriggered: root.tryManualRadio()
     }
 
-    // Periodic beat for the progress in Discord/MPRIS.
+    // Periodic beat for the progress in Discord/MPRIS. On the phone the
+    // notification clock is corrected by C++ once a second, so this beat
+    // (discord, MPRIS, JSON file, lyrics lookup) would be pure overhead.
     Timer {
         interval: 1000
         repeat: true
-        running: player.playing
+        running: player.playing && Qt.platform.os !== "android"
         onTriggered: root.updateNowPlaying()
     }
 
@@ -4291,6 +4362,41 @@ Window {
         ]
     }
 
+    function notes2_3_3() {
+        return [
+            { title: qsTr("Cambio de canción"), items: [
+                qsTr("El nombre y la carátula aparecen en el mismo instante del toque, antes de que cargue el audio."),
+                qsTr("Saltar rápido ya no pierde canciones por un temporizador de 180 milisegundos."),
+                qsTr("La letra, el historial y la precarga se reparten en pasos posteriores, lejos del toque."),
+                qsTr("Las escrituras de disco van 700 milisegundos después."),
+                qsTr("En el cine la letra ya no se desvanece al cambiar de tema.")
+            ] },
+            { title: qsTr("Letras y artistas"), items: [
+                qsTr("Se separan inaway, imaway e imnaway, entre otras palabras pegadas."),
+                qsTr("La traducción se alinea con la altura real de la línea cantada."),
+                qsTr("Cada artista de una colaboración se abre por separado desde cualquier pantalla."),
+                qsTr("El tiempo escuchado se conserva al volver a reproducir una canción.")
+            ] },
+            { title: qsTr("Más escuchado e invitado"), items: [
+                qsTr("Más escuchado tiene su propia radio compacta, fuera de Recomendado."),
+                qsTr("Se puede buscar, reproducir, abrir radios y ver artistas sin iniciar sesión."),
+                qsTr("Me gusta se oculta cuando no hay cuenta, con una etiqueta discreta.")
+            ] },
+            (root.isPhone
+             ? { title: qsTr("Android"), items: [
+                 qsTr("Se eliminan los widgets de inicio; queda la notificación con seis acciones."),
+                 qsTr("La notificación indica si el aleatorio y el bucle están activados."),
+                 qsTr("El arranque baja a 1,3 segundos y la canción se resuelve en menos de un segundo."),
+                 qsTr("Discord y MPRIS no se ejecutan en el teléfono.")
+             ] }
+             : { title: qsTr("Escritorio"), items: [
+                 qsTr("La descarga local del stream evita el error loading failed en mpv."),
+                 qsTr("Discord y MPRIS siguen activos en el escritorio."),
+                 qsTr("El modo invitado funciona sin cuenta de Google.")
+             ] })
+        ]
+    }
+
     function notes2_3_2() {
         return [
             { title: qsTr("Letras"), items: [
@@ -4322,7 +4428,9 @@ Window {
         ]
     }
 
-    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.2"
+    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.3"
+        ? root.notes2_3_3()
+        : (root.whatsNewVersion === "2.3.2"
         ? root.notes2_3_2()
         : (root.whatsNewVersion === "2.3.0"
         ? root.notes2_3_0()
@@ -4336,7 +4444,7 @@ Window {
             ? root.notes2_2_0()
             : (root.whatsNewVersion === "2.1.9"
                 ? root.notes2_1_9()
-                : root.parseNotes(root.whatsNewSource, lang.current)))))))
+                : root.parseNotes(root.whatsNewSource, lang.current))))))))
 
     function closeWhatsNew() {
         if (!root.whatsNewOpen)
@@ -4464,8 +4572,12 @@ Window {
         // The "liked" set changed (loaded or after a vote): refreshes the
         // heart of the playing track.
         function onLikedChanged() {
-            if (root.currentVideoId)
+            if (root.currentVideoId) {
+                const was = root.currentLiked
                 root.currentLiked = catalog.isLiked(root.currentVideoId)
+                if (was !== root.currentLiked)
+                    root.updateNowPlaying()
+            }
         }
         // Metadata of a list (answer to fetchPlaylistInfo): it completes
         // the editor with the real title and privacy.
@@ -4986,6 +5098,7 @@ Window {
                                           ? 3 : Theme.homeGridCols(Sys.interfaceStyle, false, 3))
                             onPlayRequested: (list, idx) => root.playTracks(list, idx)
                             onNavigateRequested: (p) => root.navTo(p)
+                            onArtistRequested: (name) => root.openArtistByName(name)
                             onOpenListRequested: (play) => root.beginOpenList(play)
                             onOpenSettingsRequested: {
                                 root.listLoading = false
@@ -5177,6 +5290,7 @@ Window {
             // edge, like the playback pill.
             page: root.activeNavId()
             mainPageOrder: root.orderedPages()
+            loggedIn: catalog.loginState === "ok"
             trackTitle: root.currentTitle
             trackArtist: root.currentArtist
             trackThumb: root.currentThumb
@@ -5314,6 +5428,7 @@ Window {
         Layout.fillWidth: true
         page: root.activeNavId()
         mainPageOrder: root.orderedPages()
+        loggedIn: catalog.loginState === "ok"
         onNavigate: (p) => {
             if (p === "downloads") {
                 libPage.libraryTab = 4
@@ -5328,135 +5443,6 @@ Window {
         }
         onLikedRequested: root.openLiked()
     }
-    }
-
-    // ---- lyrics widget ------------------------------------------------
-    // The lyrics widget knows nothing about timings: here the active line
-    // is looked up (the same `lineIndexAt` the view uses) and the
-    // current/next pair is pushed to it ONLY when it changes. The poll is
-    // cheap because it works on the lines already loaded.
-    property string widgetLyricTrack: ""
-    property string widgetLyricPrev: ""
-    property string widgetLyricLine: ""
-    property string widgetLyricNext: ""
-
-    function refreshLyricsWidget() {
-        if (typeof player.updateLyricsWidget !== "function")
-            return
-        var lyr = (typeof lyrics !== "undefined") ? lyrics : null
-        if (!lyr || !root.lyricsEnabled || !root.currentTitle) {
-            if (root.widgetLyricLine !== "" || root.widgetLyricNext !== ""
-                    || root.widgetLyricPrev !== "") {
-                root.widgetLyricPrev = ""
-                root.widgetLyricLine = ""
-                root.widgetLyricNext = ""
-                player.updateLyricsWidget("", "", "")
-            }
-            return
-        }
-        var track = root.currentArtist + " - " + root.currentTitle
-        // The lines in memory may belong to the PREVIOUS track (the song
-        // change is immediate, the lyrics take a while): while they are
-        // not from this one, they are not painted.
-        var key = String(lyr.trackKey || "")
-        var known = (key !== "" && key === track)
-        var sameTrack = known
-        var prev = ""
-        var line = ""
-        var next = ""
-        var arr = lyr.lines || []
-        if (sameTrack && lyr.hasSynced && arr.length > 0) {
-            // The same fine tuning as the view (each track has its own).
-            var pos = Number(player.position || 0) + Number(lyr.offset || 0)
-            var idx = -1
-            if (typeof lyr.lineIndexAt === "function") {
-                var r = lyr.lineIndexAt(pos)
-                if (typeof r === "number" && r >= 0 && r < arr.length)
-                    idx = r
-            }
-            if (idx >= 0) {
-                line = String(arr[idx].text || "")
-                // The previous and the next one flank the current one: that
-                // way the song is followed even when glancing at the phone.
-                if (idx > 0)
-                    prev = String(arr[idx - 1].text || "")
-                if (idx + 1 < arr.length)
-                    next = String(arr[idx + 1].text || "")
-            } else {
-                // Before the first line (instrumental intro): a symbol and,
-                // as "next", the first thing that will be sung.
-                line = "♪"
-                next = String(arr[0].text || "")
-            }
-        } else if (sameTrack && lyr.hasLyrics && lyr.plain) {
-            // Lyrics with no timings: the first two lines are shown.
-            var rows = String(lyr.plain).split("\n")
-            for (var i = 0; i < rows.length; i++) {
-                var t = rows[i].trim()
-                if (t === "")
-                    continue
-                if (line === "")
-                    line = t
-                else if (next === "") {
-                    next = t
-                    break
-                }
-            }
-        }
-        // No lines yet: if the lyrics are on their way (or have not been
-        // asked for because the engine did not know the duration), it says
-        // so; when the request ends with nothing it stays at "no lyrics".
-        if (line === "" && (lyr.loading || !sameTrack))
-            line = qsTr("Cargando letra…")
-        if (track === root.widgetLyricTrack && prev === root.widgetLyricPrev
-                && line === root.widgetLyricLine
-                && next === root.widgetLyricNext)
-            return
-        root.widgetLyricTrack = track
-        root.widgetLyricPrev = prev
-        root.widgetLyricLine = line
-        root.widgetLyricNext = next
-        player.updateLyricsWidget(prev, line, next)
-    }
-
-    Timer {
-        // 120 ms and not 250: with the widget no longer sweeping, this timer
-        // is the only thing that tells it that the line changed, and every
-        // millisecond here is a millisecond the old line stays on screen
-        // after the voice has moved on. The check is two string compares;
-        // nothing is sent unless the line really changed.
-        interval: 120
-        repeat: true
-        // With nothing playing the line cannot change, and on the phone
-        // this timer is eight wakeups a second with the screen off.
-        running: player.playing
-        onTriggered: root.refreshLyricsWidget()
-    }
-
-    // ---- home / notification widget -----------------------------------
-    // The Android widget sends actions through a mailbox the C++ polls;
-    // here they are mapped to the same functions the buttons use.
-    function refreshWidget() {
-        if (typeof player.updateWidget !== "function")
-            return
-        player.updateWidget(root.currentTitle, root.currentArtist,
-                            player.playing, root.shuffle,
-                            root.repeatMode, root.currentLiked,
-                            root.currentThumb, player.position, player.duration)
-    }
-
-    // The system media card (and the widget) extrapolate the bar from the
-    // last position they were given: without refreshing it, on a track
-    // change or coming back from the background the bar fell behind or ran
-    // ahead. Once per second is enough and it does not repaint the notice.
-    Timer {
-        interval: 1000
-        repeat: true
-        running: player.playing && player.duration > 0
-        onTriggered: {
-            if (typeof player.syncMediaProgress === "function")
-                player.syncMediaProgress(player.position)
-        }
     }
 
     Connections {
@@ -5481,23 +5467,12 @@ Window {
             else if (action === "FAV")
                 root.toggleLike()
         }
-        function onStateChanged() { root.refreshWidget() }
-        function onSeeked() { root.refreshWidget() }
         // The failure already comes translated from C++ ("403 del operador",
         // "sin conexion"...): it is shown as is instead of a code.
         function onLastErrorChanged() {
             if (player.lastError.length)
                 root.toast(player.lastError)
         }
-    }
-
-    Connections {
-        target: root
-        function onShuffleChanged() { root.refreshWidget() }
-        function onRepeatModeChanged() { root.refreshWidget() }
-        function onCurrentLikedChanged() { root.refreshWidget() }
-        function onCurrentVideoIdChanged() { root.refreshWidget() }
-        function onCurrentThumbChanged() { root.refreshWidget() }
     }
 
     // ---- fullscreen lyrics (cinema mode) ----------------------------
@@ -5511,6 +5486,7 @@ Window {
         thumb: root.currentThumb
         videoId: root.currentVideoId
         playing: player.playing
+        loading: player.loading
         position: player.position
         duration: player.duration
         shuffleOn: root.shuffle
@@ -5672,6 +5648,7 @@ Window {
                     root.startCurrent()
                 }
                 onTrackContextRequested: (t, x, y) => root.showTrackMenu(t, x, y)
+                onArtistRequested: (name) => root.openArtistByName(name)
                 onTrackMoved: (from, to) => root.moveQueueItem(from, to)
                 onReshuffleRequested: root.reshuffleQueueFromPanel()
             }

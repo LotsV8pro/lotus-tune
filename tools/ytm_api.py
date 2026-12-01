@@ -113,12 +113,22 @@ class YtmError(Exception):
 
 # --------------------------------------------------------------- cookies ----
 
+_COOKIE_CACHE = None
+_COOKIE_CACHE_MTIME = None
+
 def read_cookies():
     """Devuelve [(name, value)] de cookies.txt válidas de YouTube.
 
     Se excluyen las de google.com: al enviarlas junto a las de youtube.com el
     servidor recibe dos cookies SAPISID y rechaza la firma (logged_in=0).
     """
+    global _COOKIE_CACHE, _COOKIE_CACHE_MTIME
+    try:
+        mtime = os.path.getmtime(COOKIE_FILE)
+    except OSError:
+        mtime = None
+    if _COOKIE_CACHE is not None and mtime == _COOKIE_CACHE_MTIME:
+        return _COOKIE_CACHE
     cookies = []
     try:
         with open(COOKIE_FILE, "r", encoding="utf-8") as f:
@@ -139,6 +149,8 @@ def read_cookies():
         cookies.append((cols[5], cols[6]))
     if not cookies:
         raise YtmError("cookies.txt no contiene cookies de YouTube")
+    _COOKIE_CACHE = cookies
+    _COOKIE_CACHE_MTIME = mtime
     return cookies
 
 
@@ -199,7 +211,10 @@ def post_json(endpoint, body, anon=False):
         headers=headers,
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        # 30 s let a dead request hold the single resolve chain on a phone
+        # for half a minute. 12 s is enough for a music API call and keeps
+        # swiping to the next song responsive.
+        with urllib.request.urlopen(req, timeout=12) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as exc:
         raise YtmError("HTTP %s en %s" % (exc.code, endpoint))

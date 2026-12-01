@@ -7,18 +7,20 @@
     <string name="notif_channel_playback">Reproducción</string>
     <string name="notif_playing">Reproduciendo</string>
     <string name="notif_paused">En pausa</string>
+    <string name="notif_shuffle_short">Aleatorio</string>
+    <string name="notif_repeat_short">Bucle</string>
+    <string name="notif_repeat_one_short">Bucle 1</string>
     <string name="notif_play">Reproducir</string>
     <string name="notif_pause">Pausar</string>
     <string name="notif_previous">Anterior</string>
     <string name="notif_next">Siguiente</string>
     <string name="notif_like">Me gusta</string>
     <string name="notif_unlike">Quitar de Me gusta</string>
-
-    <!-- Lyrics widget -->
-    <string name="widget_lyrics_name">Lotus Tune - Letra</string>
-    <string name="lyrics_none">Sin letra</string>
-    <string name="lyrics_none_track">Sin letra para esta canción</string>
-    <string name="lyrics_loading">Cargando letra…</string>
+    <string name="notif_shuffle_on">Aleatorio: activado</string>
+    <string name="notif_shuffle_off">Aleatorio: desactivado</string>
+    <string name="notif_repeat_off">Bucle: desactivado</string>
+    <string name="notif_repeat_all">Bucle: lista</string>
+    <string name="notif_repeat_one">Bucle: canción</string>
 
     <!-- Update notice -->
     <string name="update_channel">Versiones nuevas</string>

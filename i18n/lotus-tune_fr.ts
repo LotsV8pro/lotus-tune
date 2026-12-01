@@ -4346,5 +4346,117 @@
         <source>Todavía no hay ninguna versión publicada para %1</source>
         <translation>Il n&apos;y a pas encore de version publiée pour %1</translation>
     </message>
+    <message>
+        <source>Basada en lo más escuchado</source>
+        <translation>Basé sur vos écoutes</translation>
+    </message>
+    <message>
+        <source>De tus favoritos</source>
+        <translation>De vos favoris</translation>
+    </message>
+    <message>
+        <source>Aleatorio: activado</source>
+        <translation>Lecture aléatoire : activée</translation>
+    </message>
+    <message>
+        <source>Bucle: desactivado</source>
+        <translation>Répétition : désactivée</translation>
+    </message>
+    <message>
+        <source>Modo invitado · inicia sesión para tus listas</source>
+        <translation>Mode invité · connectez-vous pour vos listes</translation>
+    </message>
+    <message>
+        <source>Cambio de canción</source>
+        <translation>Changement de piste</translation>
+    </message>
+    <message>
+        <source>El nombre y la carátula aparecen en el mismo instante del toque, antes de que cargue el audio.</source>
+        <translation>Le nom et la pochette apparaissent au moment du toucher, avant le chargement audio.</translation>
+    </message>
+    <message>
+        <source>Saltar rápido ya no pierde canciones por un temporizador de 180 milisegundos.</source>
+        <translation>Le saut rapide ne perd plus de morceaux à cause d un délai de 180 ms.</translation>
+    </message>
+    <message>
+        <source>La letra, el historial y la precarga se reparten en pasos posteriores, lejos del toque.</source>
+        <translation>Paroles, historique et préchargement passent en étapes ultérieures.</translation>
+    </message>
+    <message>
+        <source>Las escrituras de disco van 700 milisegundos después.</source>
+        <translation>Les écritures disque ont lieu 700 ms plus tard.</translation>
+    </message>
+    <message>
+        <source>En el cine la letra ya no se desvanece al cambiar de tema.</source>
+        <translation>Au cinéma, les paroles ne s estompent plus au changement de morceau.</translation>
+    </message>
+    <message>
+        <source>Letras y artistas</source>
+        <translation>Paroles et artistes</translation>
+    </message>
+    <message>
+        <source>Se separan inaway, imaway e imnaway, entre otras palabras pegadas.</source>
+        <translation>inaway, imaway et imnaway sont séparés, parmi d autres mots collés.</translation>
+    </message>
+    <message>
+        <source>La traducción se alinea con la altura real de la línea cantada.</source>
+        <translation>La traduction s aligne sur la hauteur réelle de la ligne chantée.</translation>
+    </message>
+    <message>
+        <source>Cada artista de una colaboración se abre por separado desde cualquier pantalla.</source>
+        <translation>Chaque artiste d une collaboration s ouvre séparément.</translation>
+    </message>
+    <message>
+        <source>El tiempo escuchado se conserva al volver a reproducir una canción.</source>
+        <translation>Le temps d écoute est conservé lors de la relecture.</translation>
+    </message>
+    <message>
+        <source>Más escuchado e invitado</source>
+        <translation>Le plus écouté et invité</translation>
+    </message>
+    <message>
+        <source>Más escuchado tiene su propia radio compacta, fuera de Recomendado.</source>
+        <translation>Le plus écouté a sa propre radio compacte, hors Recommandé.</translation>
+    </message>
+    <message>
+        <source>Se puede buscar, reproducir, abrir radios y ver artistas sin iniciar sesión.</source>
+        <translation>Recherche, lecture, radios et artistes sans connexion.</translation>
+    </message>
+    <message>
+        <source>Me gusta se oculta cuando no hay cuenta, con una etiqueta discreta.</source>
+        <translation>J aime est masqué sans compte, avec une étiquette discrète.</translation>
+    </message>
+    <message>
+        <source>Se eliminan los widgets de inicio; queda la notificación con seis acciones.</source>
+        <translation>Les widgets d accueil sont supprimés; la notification garde six actions.</translation>
+    </message>
+    <message>
+        <source>La notificación indica si el aleatorio y el bucle están activados.</source>
+        <translation>La notification indique si le mode aléatoire et la répétition sont actifs.</translation>
+    </message>
+    <message>
+        <source>El arranque baja a 1,3 segundos y la canción se resuelve en menos de un segundo.</source>
+        <translation>Le démarrage passe à 1,3 s et le morceau se résout en moins d une seconde.</translation>
+    </message>
+    <message>
+        <source>Discord y MPRIS no se ejecutan en el teléfono.</source>
+        <translation>Discord et MPRIS ne tournent pas sur le téléphone.</translation>
+    </message>
+    <message>
+        <source>Escritorio</source>
+        <translation>Bureau</translation>
+    </message>
+    <message>
+        <source>La descarga local del stream evita el error loading failed en mpv.</source>
+        <translation>Le téléchargement local évite l erreur loading failed dans mpv.</translation>
+    </message>
+    <message>
+        <source>Discord y MPRIS siguen activos en el escritorio.</source>
+        <translation>Discord et MPRIS restent actifs sur le bureau.</translation>
+    </message>
+    <message>
+        <source>El modo invitado funciona sin cuenta de Google.</source>
+        <translation>Le mode invité fonctionne sans compte Google.</translation>
+    </message>
 </context>
 </TS>

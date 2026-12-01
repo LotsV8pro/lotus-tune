@@ -30,6 +30,7 @@ ColumnLayout {
     property real position: 0
     property real duration: 0
     property bool playing: false
+    property bool loading: false
     property bool shuffleOn: false
     property int repeatVal: 0
     property int volume: 70
@@ -113,8 +114,13 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Text {
-            text: Theme.mmss(seekRow.scrub >= 0 ? seekRow.scrub : ct.position)
-            color: Theme.alpha(ct.ink, 0.60)
+            // While the stream resolves the clock stays at 0:00; saying
+            // so turns that pause into visible progress instead of a
+            // frozen-looking transport.
+            text: ct.loading ? qsTr("Cargando…")
+                             : Theme.mmss(seekRow.scrub >= 0 ? seekRow.scrub : ct.position)
+            color: ct.loading ? Theme.accentOn(Sys.accent, Sys.bg)
+                              : Theme.alpha(ct.ink, 0.60)
             font.pixelSize: Theme.tXs
         }
         Item { Layout.fillWidth: true }

@@ -4346,5 +4346,117 @@
         <source>Todavía no hay ninguna versión publicada para %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Basada en lo más escuchado</source>
+        <translation>Basada en lo más escuchado</translation>
+    </message>
+    <message>
+        <source>De tus favoritos</source>
+        <translation>De tus favoritos</translation>
+    </message>
+    <message>
+        <source>Aleatorio: activado</source>
+        <translation>Aleatorio: activado</translation>
+    </message>
+    <message>
+        <source>Bucle: desactivado</source>
+        <translation>Bucle: desactivado</translation>
+    </message>
+    <message>
+        <source>Modo invitado · inicia sesión para tus listas</source>
+        <translation>Modo invitado · inicia sesión para tus listas</translation>
+    </message>
+    <message>
+        <source>Cambio de canción</source>
+        <translation>Cambio de canción</translation>
+    </message>
+    <message>
+        <source>El nombre y la carátula aparecen en el mismo instante del toque, antes de que cargue el audio.</source>
+        <translation>El nombre y la carátula aparecen en el mismo instante del toque, antes de que cargue el audio.</translation>
+    </message>
+    <message>
+        <source>Saltar rápido ya no pierde canciones por un temporizador de 180 milisegundos.</source>
+        <translation>Saltar rápido ya no pierde canciones por un temporizador de 180 milisegundos.</translation>
+    </message>
+    <message>
+        <source>La letra, el historial y la precarga se reparten en pasos posteriores, lejos del toque.</source>
+        <translation>La letra, el historial y la precarga se reparten en pasos posteriores, lejos del toque.</translation>
+    </message>
+    <message>
+        <source>Las escrituras de disco van 700 milisegundos después.</source>
+        <translation>Las escrituras de disco van 700 milisegundos después.</translation>
+    </message>
+    <message>
+        <source>En el cine la letra ya no se desvanece al cambiar de tema.</source>
+        <translation>En el cine la letra ya no se desvanece al cambiar de tema.</translation>
+    </message>
+    <message>
+        <source>Letras y artistas</source>
+        <translation>Letras y artistas</translation>
+    </message>
+    <message>
+        <source>Se separan inaway, imaway e imnaway, entre otras palabras pegadas.</source>
+        <translation>Se separan inaway, imaway e imnaway, entre otras palabras pegadas.</translation>
+    </message>
+    <message>
+        <source>La traducción se alinea con la altura real de la línea cantada.</source>
+        <translation>La traducción se alinea con la altura real de la línea cantada.</translation>
+    </message>
+    <message>
+        <source>Cada artista de una colaboración se abre por separado desde cualquier pantalla.</source>
+        <translation>Cada artista de una colaboración se abre por separado desde cualquier pantalla.</translation>
+    </message>
+    <message>
+        <source>El tiempo escuchado se conserva al volver a reproducir una canción.</source>
+        <translation>El tiempo escuchado se conserva al volver a reproducir una canción.</translation>
+    </message>
+    <message>
+        <source>Más escuchado e invitado</source>
+        <translation>Más escuchado e invitado</translation>
+    </message>
+    <message>
+        <source>Más escuchado tiene su propia radio compacta, fuera de Recomendado.</source>
+        <translation>Más escuchado tiene su propia radio compacta, fuera de Recomendado.</translation>
+    </message>
+    <message>
+        <source>Se puede buscar, reproducir, abrir radios y ver artistas sin iniciar sesión.</source>
+        <translation>Se puede buscar, reproducir, abrir radios y ver artistas sin iniciar sesión.</translation>
+    </message>
+    <message>
+        <source>Me gusta se oculta cuando no hay cuenta, con una etiqueta discreta.</source>
+        <translation>Me gusta se oculta cuando no hay cuenta, con una etiqueta discreta.</translation>
+    </message>
+    <message>
+        <source>Se eliminan los widgets de inicio; queda la notificación con seis acciones.</source>
+        <translation>Se eliminan los widgets de inicio; queda la notificación con seis acciones.</translation>
+    </message>
+    <message>
+        <source>La notificación indica si el aleatorio y el bucle están activados.</source>
+        <translation>La notificación indica si el aleatorio y el bucle están activados.</translation>
+    </message>
+    <message>
+        <source>El arranque baja a 1,3 segundos y la canción se resuelve en menos de un segundo.</source>
+        <translation>El arranque baja a 1,3 segundos y la canción se resuelve en menos de un segundo.</translation>
+    </message>
+    <message>
+        <source>Discord y MPRIS no se ejecutan en el teléfono.</source>
+        <translation>Discord y MPRIS no se ejecutan en el teléfono.</translation>
+    </message>
+    <message>
+        <source>Escritorio</source>
+        <translation>Escritorio</translation>
+    </message>
+    <message>
+        <source>La descarga local del stream evita el error loading failed en mpv.</source>
+        <translation>La descarga local del stream evita el error loading failed en mpv.</translation>
+    </message>
+    <message>
+        <source>Discord y MPRIS siguen activos en el escritorio.</source>
+        <translation>Discord y MPRIS siguen activos en el escritorio.</translation>
+    </message>
+    <message>
+        <source>El modo invitado funciona sin cuenta de Google.</source>
+        <translation>El modo invitado funciona sin cuenta de Google.</translation>
+    </message>
 </context>
 </TS>

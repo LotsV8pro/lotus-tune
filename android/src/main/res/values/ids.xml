@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="notif_title" type="id"/>
+    <item name="notif_artist" type="id"/>
+    <item name="notif_prev" type="id"/>
+    <item name="notif_play" type="id"/>
+    <item name="notif_next" type="id"/>
+    <item name="notif_like" type="id"/>
+    <item name="notif_shuffle" type="id"/>
+    <item name="notif_repeat" type="id"/>
+</resources>

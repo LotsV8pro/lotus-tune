@@ -3196,20 +3196,84 @@ void Catalog::addRecent(const QVariantMap &track)
     // the history keeps one entry per song, not one per upload.
     const QString title = track.value(QStringLiteral("title")).toString().trimmed();
     const QString artist = track.value(QStringLiteral("artist")).toString().trimmed();
+    QVariantMap merged = track;
     for (int i = m_recent.size() - 1; i >= 0; --i) {
         const QVariantMap old = m_recent.at(i).toMap();
         if (old.value(QStringLiteral("url")).toString() == url
             || (!title.isEmpty()
                 && old.value(QStringLiteral("title")).toString().trimmed() == title
                 && old.value(QStringLiteral("artist")).toString().trimmed() == artist)) {
+            // The fresh track metadata must not drop the listening time
+            // already recorded for this song. Without this, every play
+            // reset "Más escuchado" to zero.
+            const double heard = old.value(QStringLiteral("playedSeconds")).toDouble();
+            if (heard > 0.0)
+                merged.insert(QStringLiteral("playedSeconds"), heard);
             m_recent.removeAt(i);
         }
     }
-    m_recent.prepend(track);
+    m_recent.prepend(merged);
     while (m_recent.size() > 12)
         m_recent.removeLast();
     saveLibrary();
     emit libraryChanged();
+}
+
+void Catalog::notePlayed(const QString &url, double seconds)
+{
+    if (url.isEmpty() || !(seconds > 0.0))
+        return;
+    // QML reports www.youtube.com URLs while the history stores
+    // music.youtube.com ones: compare the video id, not the whole string.
+    const QString id = videoIdOfUrl(url);
+    bool changed = false;
+    for (int i = 0; i < m_recent.size(); ++i) {
+        QVariantMap m = m_recent.at(i).toMap();
+        const QString rowUrl = m.value(QStringLiteral("url")).toString();
+        if (id.isEmpty() ? (rowUrl != url) : (videoIdOfUrl(rowUrl) != id))
+            continue;
+        const double before = m.value(QStringLiteral("playedSeconds")).toDouble();
+        m.insert(QStringLiteral("playedSeconds"), before + seconds);
+        m_recent[i] = m;
+        changed = true;
+        break;
+    }
+    if (changed) {
+        saveLibrary();
+        // Do NOT emit libraryChanged(): that rebuilds every home card and
+        // restarts radio prefetching on every five-second tick.
+        emit listenTimeChanged();
+    }
+}
+
+double Catalog::playedSeconds(const QString &url) const
+{
+    const QString id = videoIdOfUrl(url);
+    for (const QVariant &v : m_recent) {
+        const QVariantMap m = v.toMap();
+        const QString rowUrl = m.value(QStringLiteral("url")).toString();
+        if (id.isEmpty() ? (rowUrl == url) : (videoIdOfUrl(rowUrl) == id))
+            return m.value(QStringLiteral("playedSeconds")).toDouble();
+    }
+    return 0.0;
+}
+
+QVariantList Catalog::mostListened(int limit) const
+{
+    QList<QPair<double, QVariantMap>> ranked;
+    for (const QVariant &v : m_recent) {
+        const QVariantMap m = v.toMap();
+        const double secs = m.value(QStringLiteral("playedSeconds")).toDouble();
+        if (secs > 0.0)
+            ranked.append(qMakePair(secs, m));
+    }
+    std::sort(ranked.begin(), ranked.end(),
+              [](const QPair<double, QVariantMap> &a,
+                 const QPair<double, QVariantMap> &b) { return a.first > b.first; });
+    QVariantList out;
+    for (int i = 0; i < ranked.size() && i < limit; ++i)
+        out.append(ranked.at(i).second);
+    return out;
 }
 
 void Catalog::clearRecent()

@@ -23,6 +23,7 @@ Item {
     // artwork (the ones from the API come at 120 px).
     property string videoId: ""
     property bool playing: false
+    property bool loading: false
     property real position: 0
     property real duration: 0
     property bool shuffleOn: false
@@ -175,32 +176,46 @@ Item {
             }
         }
 
-        // ---- artista (click = su pagina) ---------------------------------
-        Text {
-            id: clArtist
-            Layout.fillWidth: true
-            text: cl.artist.length ? cl.artist : "—"
-            color: cl.inkDim
-            font.pixelSize: Theme.tBase
-            font.underline: clArtistHover.hovered
-            horizontalAlignment: cl.centered ? Text.AlignHCenter : Text.AlignLeft
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            HoverHandler { id: clArtistHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler {
-                onTapped: {
-                    if (typeof sfx !== "undefined")
-                        sfx.play("tap")
-                    if (cl.artist.length)
-                        cl.artistRequested(cl.artist)
+        // ---- artistas (un clic por nombre) -------------------------------
+        Flow {
+            id: clArtistRow
+            // In the centred cinema the title is centred: the artist row
+            // must not stretch to full width or it sits off to the left.
+            Layout.fillWidth: !cl.centered
+            Layout.alignment: cl.centered ? Qt.AlignHCenter : Qt.AlignLeft
+            Layout.preferredHeight: Theme.tBase * 1.6
+            spacing: 6
+            readonly property var names: {
+                const raw = String(cl.artist || "").trim()
+                if (!raw)
+                    return []
+                return raw.split(/\s*(?:,|;|\s+y\s+|\s+&\s+|\s+feat\.?\s+|\s+ft\.?\s+|\s+with\s+|\s+con\s+)/i)
+                          .map(function (x) { return x.trim() })
+                          .filter(function (x) { return x.length > 0 })
+            }
+            Repeater {
+                model: clArtistRow.names
+                delegate: Text {
+                    text: modelData
+                       + (index < clArtistRow.names.length - 1 ? " · " : "")
+                    color: cl.inkDim
+                    font.pixelSize: Theme.tBase
+                    font.underline: artistHover.hovered
+                    HoverHandler { id: artistHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        onTapped: {
+                            if (typeof sfx !== "undefined")
+                                sfx.play("tap")
+                            cl.artistRequested(modelData)
+                        }
+                    }
                 }
             }
-            MouseArea {
-                anchors.fill: parent
-                onPressAndHold: {
-                    if (cl.artist.length)
-                        cl.artistRequested(cl.artist)
-                }
+            Text {
+                visible: clArtistRow.names.length === 0
+                text: cl.artist.length ? cl.artist : "—"
+                color: cl.inkDim
+                font.pixelSize: Theme.tBase
             }
         }
 

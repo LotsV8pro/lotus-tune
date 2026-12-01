@@ -156,6 +156,10 @@ Item {
         source: art.artUrl
         // It already comes cropped to the slot with rounded corners.
         fillMode: Image.Stretch
+        // Remote covers arrived at full size (up to 544 px) and were kept
+        // alive by cache: true. Decode at 256 px, enough for every card
+        // and the mini player even on a 2x phone screen.
+        sourceSize: Qt.size(256, 256)
         asynchronous: true
         // Keep the last artwork cached: with cache:false the mini-player
         // showed the placeholder instead of the cover when returning

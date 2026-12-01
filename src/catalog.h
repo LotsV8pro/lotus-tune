@@ -269,6 +269,12 @@ public:
     Q_INVOKABLE void addPlaylist(const QString &name, const QString &url);
     Q_INVOKABLE void removePlaylist(int index);
     Q_INVOKABLE void addRecent(const QVariantMap &track);
+    // Real listening time for the current song. Counts seconds actually
+    // heard, not plays: replaying the first 10 s of a song twenty times is
+    // not the same as listening to it once end to end.
+    Q_INVOKABLE void notePlayed(const QString &url, double seconds);
+    Q_INVOKABLE double playedSeconds(const QString &url) const;
+    Q_INVOKABLE QVariantList mostListened(int limit) const;
     Q_INVOKABLE void clearRecent();
     Q_INVOKABLE void dismissError();
 
@@ -280,6 +286,9 @@ public:
 signals:
     void changed();
     void libraryChanged();
+    // Listening seconds changed. Kept apart from libraryChanged() so the
+    // five-second counter does not rebuild every home card on every tick.
+    void listenTimeChanged();
     // Artist photo resolved for the radio cards (see ensureArtistThumb()).
     void artistThumbReady(const QString &name, const QString &thumb);
     // A track list finished loading and should replace the queue.
