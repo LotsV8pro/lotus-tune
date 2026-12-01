@@ -38,11 +38,12 @@ Rectangle {
     property bool open: false
     // Lyrics font size delta (px) relative to the automatic size (0).
     property int fontDelta: 0
-    // Focus mode: only the centred lyrics over the wash. Saved in appcfg so
-    // the cinema opens the way it was left (useful on a light cover).
+    // Focus mode: only the centred lyrics over the wash. The change is
+    // saved in appcfg, but closing the cinema returns to the normal view
+    // so the controls are never hidden on the next open.
     property bool focusMode: false
     // Presentation mode: bigger centred lyrics, no buttons at all. Ideal
-    // for singing along or projecting. Saved in appcfg like focus mode.
+    // for singing along or projecting. Same rule as focus mode.
     property bool presentationMode: false
     // Both modes strip the chrome; presentation also enlarges the lyrics.
     readonly property bool chromeHidden: fl.focusMode || fl.presentationMode
@@ -164,8 +165,14 @@ Rectangle {
             }
             fl.forceActiveFocus()
         } else {
-            // Keep the preference the user chose: the toggles already save
-            // it, so writing "false" here discarded it on every close.
+            // Always come back to the normal cinema, never straight into
+            // a mode that hid the controls and trapped the navigation.
+            presentationMode = false
+            focusMode = false
+            if (typeof appcfg !== "undefined") {
+                appcfg.set("lyricsPresentationMode", "false")
+                appcfg.set("lyricsFocusMode", "false")
+            }
             if (!closeOut.running)
                 fl.pullDown = 0
         }

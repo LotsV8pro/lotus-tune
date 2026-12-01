@@ -1144,6 +1144,11 @@ Window {
         return { p: page,
                  t: (page === "library" ? libPage.showingTracks : false),
                  f: (page === "library" ? libPage.openDownloadFolder : ""),
+                 // A genre view is a tracks view too. Without these the
+                 // back/forward buttons restored showingTracks but showed
+                 // the catalogue instead of the genre's songs.
+                 g: (page === "library" ? libPage.genreTracksOpen : false),
+                 n: (page === "library" ? libPage.selectedGenre : ""),
                  // The artist page is an overlay, not a page: without this
                  // flag, going back from a record opened on the artist page
                  // landed on the search that was behind it, not on the
@@ -1155,6 +1160,8 @@ Window {
         page = s.p
         if (s.p === "library") {
             libPage.openDownloadFolder = String(s.f || "")
+            libPage.genreTracksOpen = !!s.g
+            libPage.selectedGenre = String(s.n || "")
             libPage.showingTracks = !!s.t
         }
         if (s.a !== undefined)
@@ -1167,13 +1174,7 @@ Window {
         // A list request that is still in flight shows a "Cargando la
         // lista..." toast. Navigating away used to leave that toast (and
         // the loading flag) hanging over the player on another page.
-        if (listLoading) {
-            listLoading = false
-            pendingPlay = false
-            toastText = ""
-            toastAction = null
-            toastTimer.stop()
-        }
+        clearPendingListToast()
         if (p !== page || force) {
             let s = navStack.concat([curState()])
             if (s.length > 12)
@@ -1186,9 +1187,20 @@ Window {
 
     // Goes back to the previous page. Returns false if there is nothing
     // behind.
+    function clearPendingListToast() {
+        if (!listLoading)
+            return
+        listLoading = false
+        pendingPlay = false
+        toastText = ""
+        toastAction = null
+        toastTimer.stop()
+    }
+
     function navBack() {
         if (navStack.length === 0)
             return false
+        clearPendingListToast()
         const prev = navStack[navStack.length - 1]
         navStack = navStack.slice(0, -1)
         forwardStack = forwardStack.concat([curState()])
@@ -1200,6 +1212,7 @@ Window {
     function navForward() {
         if (forwardStack.length === 0)
             return false
+        clearPendingListToast()
         const nxt = forwardStack[forwardStack.length - 1]
         forwardStack = forwardStack.slice(0, -1)
         navStack = navStack.concat([curState()])
@@ -1268,10 +1281,11 @@ Window {
         if (root.fullscreen) { root.toggleFullscreen(); return }
         if (navBack())
             return
-        // Fallback: a list/album with no back stack goes to Home.
+        // Fallback: a list/album with no back stack goes to Home. Push it
+        // like any other navigation so mouse-forward can come back here.
         if (page === "library" && libPage.showingTracks) {
             libPage.showPlaylists()
-            page = "home"
+            pushPage("home")
         }
     }
 

@@ -2425,6 +2425,33 @@ void TestLotusTune::testKaraokeFrontInterpolated()
         start = end;
     }
     QVERIFY2(withoutGuard == 0, "atajo sin guard de captura");
+
+    // Back/forward must restore the genre view as well as showingTracks,
+    // and clear a pending "loading list" toast like pushPage does.
+    QVERIFY(qmlMain.contains(QStringLiteral("libPage.genreTracksOpen = !!s.g")));
+    QVERIFY(qmlMain.contains(QStringLiteral("n: (page === \"library\"")));
+    const int navBack = qmlMain.indexOf(QStringLiteral("function navBack()"));
+    QVERIFY2(qmlMain.indexOf(QStringLiteral("clearPendingListToast()"),
+                             navBack) > navBack,
+             "navBack no limpia el aviso de carga");
+    const int navFwd = qmlMain.indexOf(QStringLiteral("function navForward()"));
+    QVERIFY2(qmlMain.indexOf(QStringLiteral("clearPendingListToast()"),
+                             navFwd) > navFwd,
+             "navForward no limpia el aviso de carga");
+
+    // The library fallback in goBack() must use pushPage so mouse-forward
+    // can return to the tracks view.
+    QVERIFY(qmlMain.contains(QStringLiteral("pushPage(\"home\")")));
+
+    // Closing the cinema must reset presentation/focus modes so a second
+    // open never hides the controls.
+    QFile fl(QStringLiteral(QT_TESTCASE_SOURCEDIR "/qml/FullscreenLyrics.qml"));
+    QVERIFY2(fl.open(QIODevice::ReadOnly), "no se encontro FullscreenLyrics.qml");
+    const QString cinema = QString::fromUtf8(fl.readAll());
+    const int close = cinema.indexOf(QStringLiteral("} else {"));
+    QVERIFY2(cinema.indexOf(QStringLiteral("presentationMode = false"),
+                            close) > close,
+             "el cine no vuelve al modo normal al cerrar");
 }
 
 QTEST_MAIN(TestLotusTune)
