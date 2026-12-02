@@ -278,10 +278,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The artifacts contain directories (e.g. windows/build): glob
+          # artifacts/*/* passes them to gh, which then fails with
+          # "is a directory". Collect only regular files.
+          mapfile -t FILES < <(find artifacts -type f)
+          printf 'Subiendo %s archivos\n' "${#FILES[@]}"
           # A re-run of an existing tag must replace the assets, not fail.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/*/* --clobber
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --clobber
           else
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
-              --generate-notes artifacts/*/*
+              --generate-notes "${FILES[@]}"
           fi
