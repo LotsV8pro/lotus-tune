@@ -600,6 +600,11 @@ private:
     // A line-level cache hit sets m_upgradable so one aligned word-level
     // source may still replace the shown lines. Once it does, the flag clears.
     bool m_upgradable = false;
+    // On Android, starting all sources at once for every track change made
+    // the UI thread stutter (6 searches + alignment + translation in one
+    // burst). When true, fetch() starts them one at a time and chains the
+    // next one after an answer (or a timeout).
+    bool m_serialSources = false;
     // Sources answer in parallel. Publish once, after the last one has
     // landed, so the view does not flip from a first answer to a better
     // one a second later.

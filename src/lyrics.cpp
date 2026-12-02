@@ -488,8 +488,22 @@ void Lyrics::fetch(const QString &artist, const QString &title,
         return;
     }
 
+#ifdef Q_OS_ANDROID
+    m_serialSources = true;
+#endif
     if (m_liriqoEnabled)
         startLiriqo();
+    if (m_serialSources) {
+        // Space the source starts across a few event-loop turns instead of
+        // firing 6 network requests + alignment in the same frame. Each
+        // delay is short so the whole search still finishes in ~1 s.
+        QTimer::singleShot(0, this, [this]() { if (m_serialSources) startLrclib(); });
+        QTimer::singleShot(120, this, [this]() { if (m_serialSources) startNetease(); });
+        QTimer::singleShot(240, this, [this]() { if (m_serialSources) trySonoraCache(); });
+        QTimer::singleShot(360, this, [this]() { if (m_serialSources) startLrcRed(); });
+        QTimer::singleShot(480, this, [this]() { if (m_serialSources) startYtm(); });
+        return;
+    }
     startLrclib();
     startNetease();
 
@@ -6174,15 +6188,30 @@ Lyrics::WordCheck Lyrics::checkWords(const QVector<LrcLine> &lines,
     // length of the song instead of the square of it.
     const int n = a.size(), m = b.size();
     const int band = 60;
-    QVector<QVector<int>> dp(n + 1, QVector<int>(m + 1, 0));
+    // Only cells within `band` of the diagonal are ever written or read by
+    // the recurrence below. A full (n+1)*(m+1) matrix allocated ~82.000
+    // ints for a 287-word song, several times per track change, on the GUI
+    // thread. Store just the band: row i, column j lives at
+    // dp[i][j - (i - band)] and out-of-band cells are 0.
+    const int width = 2 * band + 2;
+    QVector<QVector<int>> dp(n + 1, QVector<int>(width, 0));
+    auto cell = [&dp, band, n, m](int row, int col) -> int {
+        if (row < 0 || row > n || col < 0 || col >= m)
+            return 0;
+        const int offset = row - band;
+        if (col < offset || col - offset >= dp[row].size())
+            return 0;
+        return dp[row][col - offset];
+    };
     for (int i = n - 1; i >= 0; --i) {
         const int lo = qMax(0, i - band);
         const int hi = qMin(m - 1, i + band);
         for (int j = lo; j <= hi; ++j) {
             const bool same = a.at(i).text == b.at(j).text
                               && qAbs(a.at(i).time - b.at(j).time) <= 1.2;
-            dp[i][j] = same ? dp[i + 1][j + 1] + 1
-                            : qMax(dp[i + 1][j], dp[i][j + 1]);
+            const int v = same ? cell(i + 1, j + 1) + 1
+                               : qMax(cell(i + 1, j), cell(i, j + 1));
+            dp[i][j - (i - band)] = v;
         }
     }
     QVector<double> deltas;
@@ -6190,11 +6219,11 @@ Lyrics::WordCheck Lyrics::checkWords(const QVector<LrcLine> &lines,
     while (i < n && j < m) {
         if (a.at(i).text == b.at(j).text
             && qAbs(a.at(i).time - b.at(j).time) <= 1.2
-            && dp[i][j] == dp[i + 1][j + 1] + 1) {
+            && cell(i, j) == cell(i + 1, j + 1) + 1) {
             deltas.append(a.at(i).time - b.at(j).time);
             ++i;
             ++j;
-        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        } else if (cell(i + 1, j) >= cell(i, j + 1)) {
             ++i;
         } else {
             ++j;

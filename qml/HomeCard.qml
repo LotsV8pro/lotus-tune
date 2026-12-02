@@ -49,6 +49,10 @@ Item {
     // Listen for colour extraction from the color picker
     Connections {
         target: colorpick
+        // colorpick.found is global: with ~20 cards alive every reply made
+        // ALL of them compare their URL. Stop listening once this card has
+        // its colour (the same fix RoundedArt already uses for ready()).
+        enabled: card.artColor === "transparent"
         function onFound(url, color) {
             if (String(url) === card.thumb)
                 card.artColor = color
