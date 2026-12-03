@@ -1,4 +1,4 @@
-# Cambios por plataforma - 2.3.3
+# Cambios por plataforma - 2.3.5
 
 Cada plataforma tiene su propio archivo. El nucleo compartido (reproductor,
 letras, cola e interfaz) se describe en CHANGELOG.md.

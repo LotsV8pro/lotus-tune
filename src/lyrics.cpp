@@ -3,6 +3,7 @@
 
 #include "player.h"
 
+#include <functional>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -385,6 +386,32 @@ static QString lyricCachePath(const QString &artist, const QString &title)
         + QStringLiteral(".json");
 }
 
+#ifdef Q_OS_ANDROID
+// Starts every word-level source one at a time. The search id is captured:
+// if the user skips before a delayed start runs, that callback is dropped
+// so the old song cannot mix its lines into the new one.
+void Lyrics::startSourcesSerial(int gen)
+{
+    const auto run = [this, gen](int delay, std::function<void()> fn) {
+        QTimer::singleShot(delay, this, [this, gen, fn]() {
+            if (gen != m_gen || !m_serialSources)
+                return;
+            fn();
+        });
+    };
+    if (m_liriqoEnabled)
+        run(0, [this]() { startLiriqo(); });
+    run(120, [this]() { startLrclib(); });
+    run(240, [this]() { startNetease(); });
+    run(360, [this]() {
+        if (!trySonoraCache())
+            trySonoraByTitle();
+    });
+    run(480, [this]() { startLrcRed(); });
+    run(600, [this]() { startYtm(); });
+}
+#endif
+
 void Lyrics::fetch(const QString &artist, const QString &title,
                    double durationSeconds, const QString &videoId)
 {
@@ -474,36 +501,31 @@ void Lyrics::fetch(const QString &artist, const QString &title,
             // Keep the cache on screen, but ask the word-level sources to
             // upgrade it to karaoke. The best aligned one replaces these
             // lines through maybeUpgradeWorded().
+#ifdef Q_OS_ANDROID
+            m_serialSources = true;
+            startSourcesSerial(m_gen);
+#else
             if (m_liriqoEnabled)
                 startLiriqo();
             startLrclib();
             startNetease();
             trySonoraCache();
             trySonoraByTitle();
-            if (m_upgradable) {
-                startLrcRed();
-                startYtm();
-            }
+            startLrcRed();
+            startYtm();
+#endif
         }
         return;
     }
 
 #ifdef Q_OS_ANDROID
+    // Every route uses the same spaced start, including the cached one.
     m_serialSources = true;
+    startSourcesSerial(m_gen);
+    return;
 #endif
     if (m_liriqoEnabled)
         startLiriqo();
-    if (m_serialSources) {
-        // Space the source starts across a few event-loop turns instead of
-        // firing 6 network requests + alignment in the same frame. Each
-        // delay is short so the whole search still finishes in ~1 s.
-        QTimer::singleShot(0, this, [this]() { if (m_serialSources) startLrclib(); });
-        QTimer::singleShot(120, this, [this]() { if (m_serialSources) startNetease(); });
-        QTimer::singleShot(240, this, [this]() { if (m_serialSources) trySonoraCache(); });
-        QTimer::singleShot(360, this, [this]() { if (m_serialSources) startLrcRed(); });
-        QTimer::singleShot(480, this, [this]() { if (m_serialSources) startYtm(); });
-        return;
-    }
     startLrclib();
     startNetease();
 

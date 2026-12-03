@@ -1,13 +1,10 @@
-# Cambios de Windows - 2.3.3
+# Cambios de Windows - 2.3.5
 
 Novedades del instalador y el zip de Windows. No incluye las exclusivas de Android.
 
-- El instalador y el zip siguen incluyendo el binario y los recursos QML del mismo arbol que Linux.
-- Discord y MPRIS se mantienen activos en escritorio.
-- La descarga local del stream sustituye la URL firmada que provocaba loading failed en mpv.
-- Cambio de cancion independiente: nombre y audio primero; letra, historial y precarga despues.
-- Los saltos rapidos ya no se pierden por un temporizador de 180 ms.
-- Cada artista de una colaboracion se abre por separado desde cualquier pantalla.
-- Mas escuchado tiene su propia radio compacta, fuera de Recomendado.
-- Modo invitado para buscar, reproducir, abrir radios y ver artistas sin cuenta.
-- Sin cambios especificos de aceleracion grafica ni de manejo de ventanas en esta tanda.
+- Los proveedores de letra se inician escalonados y comprueban la generacion de la busqueda al saltar de cancion.
+- El ajuste manual del desfase usa pasos de 50 milisegundos, sin saltos visibles.
+- Al iniciar sesion con una consulta en curso, las listas se reintentan; al cerrar sesion desaparecen en el momento.
+- Al abrir una lista se calienta el primer disco en un fotograma posterior, sin frenar la navegacion.
+- Discord y MPRIS permanecen activos en escritorio.
+- El aviso de reproduccion solo cruza JNI cuando el estado cambia de verdad.

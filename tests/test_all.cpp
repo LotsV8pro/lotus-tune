@@ -2638,6 +2638,43 @@ void TestLotusTune::testArtistNamesClickable()
     const QString cinemaQml = QString::fromUtf8(fs.readAll());
     QVERIFY(!cinemaQml.contains(QStringLiteral("lyricsFade")));
 
+    // A sign-in arriving while a query was in flight used to be dropped:
+    // the lists only loaded after restarting the app.
+    QFile cat(QStringLiteral(QT_TESTCASE_SOURCEDIR "/src/catalog.cpp"));
+    QVERIFY2(cat.open(QIODevice::ReadOnly), "no se encontro catalog.cpp");
+    const QString catalogSrc = QString::fromUtf8(cat.readAll());
+    QVERIFY(catalogSrc.contains(QStringLiteral("m_libraryPendingAfterBusy")));
+    QVERIFY(catalogSrc.contains(QStringLiteral("m_likedPendingAfterBusy")));
+    QVERIFY(catalogSrc.contains(
+        QStringLiteral("QTimer::singleShot(0, this, &Catalog::refreshYtmLibrary)")));
+
+    // Signing out must clear the account lists immediately.
+    const int lo = catalogSrc.indexOf(QStringLiteral("void Catalog::logoutYTM()"));
+    const int loEnd = catalogSrc.indexOf(QStringLiteral("bool Catalog::handleOutput"), lo);
+    QVERIFY(lo > 0 && loEnd > lo);
+    const QString logout = catalogSrc.mid(lo, loEnd - lo);
+    QVERIFY(logout.contains(QStringLiteral("m_ytmLibrary.clear()")));
+    QVERIFY(logout.contains(QStringLiteral("emit libraryChanged()")));
+
+    // A focus gain must not override an explicit pause by the user.
+    QFile svc(QStringLiteral(QT_TESTCASE_SOURCEDIR
+                             "/android/src/com/lotustuneremote/app/AudioService.java"));
+    QVERIFY2(svc.open(QIODevice::ReadOnly), "no se encontro AudioService.java");
+    const QString audio = QString::fromUtf8(svc.readAll());
+    QVERIFY(audio.contains(QStringLiteral("sUserPaused")));
+    QVERIFY(audio.contains(QStringLiteral("sPausedByLoss && !sUserPaused")));
+
+    // Navigation actions must not warm streams in the same frame, and the
+    // warm-up JNI call must not repeat for an unchanged value.
+    QVERIFY(mainQml.contains(
+        QStringLiteral("Qt.callLater(function() { root.prefetchHead(tracks, warm) })")));
+    QVERIFY(mainQml.contains(QStringLiteral("const want = root.appActive && !player.playing")));
+    QVERIFY(mainQml.contains(QStringLiteral("_warmActive")));
+
+    // Manual lyric offset uses 50 ms steps, matching the reader: 250 ms
+    // steps made the karaoke jump when nudging the timing.
+    QVERIFY(mainQml.contains(QStringLiteral("* 20) / 20")));
+
     // updateNowPlaying() writes JSON and calls JNI/MPRIS/Discord. Inside
     // player.load()'s stateChanged it made skips cost up to 226 ms with
     // high variance; it belongs to the coalesced settle.

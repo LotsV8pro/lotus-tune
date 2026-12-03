@@ -1,14 +1,10 @@
-# Cambios de Linux - 2.3.3
+# Cambios de Linux - 2.3.5
 
 Novedades del paquete de Linux. No incluye las exclusivas de Android.
 
-- Modo invitado verificado sin cuenta: Me gusta desaparece del rail y aparece una etiqueta discreta en el inicio.
-- Las rutas anonimas de la API funcionan cuando no hay cookies.
+- Los proveedores de letra se inician escalonados, con guardia de generacion al cambiar de cancion.
+- El desfase manual usa pasos de 50 milisegundos.
+- Login con consulta en curso: reintento de listas y "Me gusta" hasta tres veces; logout limpia las listas al instante.
+- El calentamiento de streams al abrir una lista va en un fotograma posterior.
+- El aviso de reproduccion no repite la llamada JNI con el mismo valor.
 - Discord, MPRIS y now-playing.json permanecen activos.
-- La descarga local del stream evita el error loading failed que daba mpv con la URL firmada.
-- Cambio de cancion independiente: nombre y audio primero; letra, historial y precarga despues.
-- Los saltos rapidos ya no se pierden por un temporizador de 180 ms.
-- Cada artista de una colaboracion se abre por separado desde cualquier pantalla.
-- Mas escuchado tiene su propia radio compacta, fuera de Recomendado.
-- El tiempo escuchado se conserva al volver a reproducir una cancion.
-- Sin cambios especificos de empaquetado mas alla del numero de version.

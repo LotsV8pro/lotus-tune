@@ -492,6 +492,11 @@ private:
     QVariantList m_recent;
     QVariantList m_ytmLibrary;
     bool m_libraryBusy = false;
+    // A login arriving while a query was in flight used to be dropped
+    // forever: the lists only appeared after restarting the app.
+    bool m_libraryPendingAfterBusy = false;
+    int m_libraryRetryCount = 0;
+    bool m_likedPendingAfterBusy = false;
     QString m_libraryError;
     bool m_metered = false;
     QProcess m_loginProc;      // dedicated: must not disturb m_proc searches

@@ -220,6 +220,10 @@ Catalog::Catalog(SourceManager *sources, QObject *parent)
                 m_ytmLibrary = items;
                 m_libraryBusy = false;
                 emit libraryChanged();
+                if (m_libraryPendingAfterBusy) {
+                    m_libraryPendingAfterBusy = false;
+                    QTimer::singleShot(0, this, &Catalog::refreshYtmLibrary);
+                }
             });
 
     // Artists: search, discography and album tracks (ytm_api.py, anonymously
@@ -713,6 +717,7 @@ Catalog::Catalog(SourceManager *sources, QObject *parent)
                 const QByteArray out = m_likedProc.readAllStandardOutput();
                 if (code != 0) {
                     qWarning() << "[catalog] no se pudo cargar \"me gusta\"";
+                    m_likedPendingAfterBusy = false;
                     return;   // no session/network: the rows use the embedded likeStatus
                 }
                 const QJsonDocument doc = QJsonDocument::fromJson(out);
@@ -753,6 +758,10 @@ Catalog::Catalog(SourceManager *sources, QObject *parent)
                 }
                 qInfo() << "[catalog] me gusta:" << m_likedIds.size() << "pistas";
                 emit likedChanged();
+                if (m_likedPendingAfterBusy) {
+                    m_likedPendingAfterBusy = false;
+                    QTimer::singleShot(0, this, &Catalog::launchLikedFetch);
+                }
             });
 
     m_proc.setProcessChannelMode(QProcess::SeparateChannels);
@@ -1718,20 +1727,29 @@ void Catalog::syncLiked()
 
 void Catalog::refreshYtmLibrary()
 {
+    qInfo() << "[ux] refreshYtmLibrary loggedIn" << ytmLoggedIn()
+            << "proc" << m_libraryProc.state() << "helper" << ytmHelperReady();
     if (!ytmLoggedIn()) {
         m_libraryError = tr("Inicia sesión en Ajustes para ver tus listas.");
+        m_libraryPendingAfterBusy = true;
         emit libraryChanged();
         return;
     }
-    if (m_libraryProc.state() != QProcess::NotRunning)
-        return;  // there is already a query in progress
+    if (m_libraryProc.state() != QProcess::NotRunning) {
+        // Retry when the query in flight finishes: dropping this silently
+        // left the lists empty until the app was restarted.
+        m_libraryPendingAfterBusy = true;
+        return;
+    }
     if (!ytmHelperReady()) {
         m_libraryError = tr("No se encontró el asistente de YouTube Music.");
+        m_libraryPendingAfterBusy = true;
         emit libraryChanged();
         return;
     }
 
     m_libraryBusy = true;
+    m_libraryRetryCount = 0;
     m_libraryError.clear();
     emit libraryChanged();
     m_libraryProc.setProgram(AppPaths::pythonProgram());
@@ -2314,8 +2332,14 @@ void Catalog::refreshLikedSet()
 // syncLiked() call it.
 void Catalog::launchLikedFetch()
 {
-    if (!ytmLoggedIn() || m_likedProc.state() != QProcess::NotRunning)
+    qInfo() << "[ux] launchLikedFetch loggedIn" << ytmLoggedIn()
+            << "proc" << m_likedProc.state();
+    if (!ytmLoggedIn())
         return;
+    if (m_likedProc.state() != QProcess::NotRunning) {
+        m_likedPendingAfterBusy = true;
+        return;
+    }
     if (!ytmHelperReady())
         return;
     m_likedProc.setProgram(AppPaths::pythonProgram());
@@ -2663,6 +2687,7 @@ void Catalog::setLoginState(const QString &state)
     if (m_loginState == state)
         return;
     m_loginState = state;
+    qInfo() << "[ux] loginState" << state;
     emit loginChanged();
     // On sign in, automatically bring the saved lists and the "liked"
     // set.
@@ -2670,6 +2695,20 @@ void Catalog::setLoginState(const QString &state)
         forgetCachedPlaylist(QStringLiteral("list:LM"));
         refreshYtmLibrary();
         refreshLikedSet();
+        // Safety net: if either query was busy and the finished() handler
+        // had already run, the pending flag would never be consumed. Retry
+        // once after the UI settles.
+        QTimer::singleShot(1500, this, [this]() {
+            if (m_libraryPendingAfterBusy && m_libraryRetryCount < 3) {
+                m_libraryPendingAfterBusy = false;
+                ++m_libraryRetryCount;
+                refreshYtmLibrary();
+            }
+            if (m_likedPendingAfterBusy) {
+                m_likedPendingAfterBusy = false;
+                launchLikedFetch();
+            }
+        });
     }
 }
 
@@ -2804,6 +2843,14 @@ void Catalog::logoutYTM()
     // "liked" set.
     invalidatePlaylistCache();
     QFile::remove(likedFile());
+    // The lists from the account must disappear at once: keeping them
+    // made the app look still signed in until it was restarted.
+    m_ytmLibrary.clear();
+    m_libraryBusy = false;
+    m_libraryPendingAfterBusy = false;
+    m_libraryRetryCount = 0;
+    m_libraryError.clear();
+    emit libraryChanged();
     m_loginError.clear();
     m_sessionRejected = false;
     setLoginState(QString());

@@ -43,10 +43,17 @@ Window {
         target: player
         function onPlayingChanged() { root.updateWarm() }
     }
+    property bool _warmActive: false
     function updateWarm() {
         if (typeof sfx === "undefined" || !sfx.setWarm)
             return
-        sfx.setWarm(root.appActive && !player.playing)
+        // playingChanged fires several times per song; crossing JNI for
+        // the same value on each one was wasted work in the UI thread.
+        const want = root.appActive && !player.playing
+        if (root._warmActive === want)
+            return
+        root._warmActive = want
+        sfx.setWarm(want)
     }
 
     Settings {
@@ -3231,7 +3238,10 @@ Window {
 
     function setLyricsOffset(v) {
         // The same range as the view of the lyrics.
-        const x = Math.round(Theme.clamp(v, -180, 180) * 4) / 4    // 250 ms steps
+        // 50 ms steps: the reader (applyCalibratedOffset) also uses 20ths
+        // of a second. 250 ms steps made the karaoke jump visibly when
+        // nudging the timing.
+        const x = Math.round(Theme.clamp(v, -180, 180) * 20) / 20
         cfgSet("lyricsOffset", x.toFixed(2))
         // The setting changes the SAME per-track value the lyrics view
         // uses: before, the panel wrote only the global one and the next
@@ -3900,13 +3910,6 @@ Window {
                     && player.engineStatus !== "starting") {
                 root.toast(qsTr("Motor de audio: %1").arg(player.engineStatus))
             }
-        }
-        // Keeps Discord/MPRIS up to date and fine tunes the lyrics when
-        // the real duration arrives or the playback state changes.
-        function onStateChanged() {
-            // updateNowPlaying() writes JSON, talks JNI/MPRIS/Discord:
-            // doing it inside player.load() made skips cost up to 226 ms
-            // with high variance. It is part of the coalesced settle now.
         }
         // The volume changes often (slider/keys): it is saved with a
         // debounce.
@@ -4735,10 +4738,12 @@ Window {
             }
             // Only open: a direct jump to the list/album (without playing).
             root.openTracksView()
-            // It pre-resolves the first tracks right away: when the user
-            // presses one of them, the stream is already resolved and it
-            // sounds instantly.
-            root.prefetchHead(tracks, root.prefetchCount)
+            // Warming the first streams used to run in the same frame that
+            // opened the list, making navigation stutter. Defer it and warm
+            // fewer songs on the phone (each one is a full download there).
+            const warm = root.isPhone ? Math.min(2, root.prefetchCount)
+                                      : root.prefetchCount
+            Qt.callLater(function() { root.prefetchHead(tracks, warm) })
         }
         function onLibraryChanged() {
             if (root.launcherOpen)

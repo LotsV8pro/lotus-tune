@@ -60,6 +60,9 @@ public class AudioService extends Service
     private static AudioFocusRequest sFocusReq = null;
     private static AudioManager.OnAudioFocusChangeListener sFocusListener = null;
     private static boolean sPausedByLoss = false;
+    // Set whenever the app reports playing=false (the user paused). A focus
+    // gain must never override an explicit pause.
+    private static boolean sUserPaused = false;
     // Unplugged headphones / Bluetooth disconnection. A focus change is not
     // always delivered for it (and a transient loss may be resumed), so the
     // system's BECOMING_NOISY broadcast is the reliable signal to stop.
@@ -162,6 +165,7 @@ public class AudioService extends Service
     private static void doRefresh(Context c)
     {
         sApp = c;
+        sUserPaused = !PlayerWidget.sPlaying;
         ensureChannel(sApp);
         ensureSession(sApp);
         loadArt(sApp);
@@ -234,6 +238,9 @@ public class AudioService extends Service
             sFocusListener = new AudioManager.OnAudioFocusChangeListener() {
                 @Override public void onAudioFocusChange(int change)
                 {
+                    android.util.Log.i("LotusTune", "[focus] change=" + change
+                        + " playing=" + PlayerWidget.sPlaying
+                        + " pausedByLoss=" + sPausedByLoss);
                     if (change == AudioManager.AUDIOFOCUS_LOSS) {
                         // Perdida definitiva (otra app pone musica): pausar
                         // y no reanudar solos.
@@ -247,7 +254,7 @@ public class AudioService extends Service
                         sPausedByLoss = PlayerWidget.sPlaying;
                         push("PAUSE");
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN
-                               && sPausedByLoss) {
+                               && sPausedByLoss && !sUserPaused) {
                         sPausedByLoss = false;
                         push("PLAY");
                     }

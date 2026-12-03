@@ -122,6 +122,9 @@ public:
     // fallback.
     Q_INVOKABLE void fetch(const QString &artist, const QString &title,
                            double durationSeconds, const QString &videoId = QString());
+#ifdef Q_OS_ANDROID
+    void startSourcesSerial(int gen);
+#endif
     Q_INVOKABLE void clear();
     // Drop the disk cache of one track and clear the on-screen state, so
     // a new fetch() has to look it up again.
@@ -602,8 +605,8 @@ private:
     bool m_upgradable = false;
     // On Android, starting all sources at once for every track change made
     // the UI thread stutter (6 searches + alignment + translation in one
-    // burst). When true, fetch() starts them one at a time and chains the
-    // next one after an answer (or a timeout).
+    // burst). When true, startSourcesSerial() spreads them over short
+    // event-loop turns; each callback also checks the search generation.
     bool m_serialSources = false;
     // Sources answer in parallel. Publish once, after the last one has
     // landed, so the view does not flip from a first answer to a better
