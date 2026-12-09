@@ -4460,7 +4460,30 @@ Window {
         ]
     }
 
-    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.5"
+    function notes2_3_7() {
+        return [
+            { title: qsTr("Reproduccion en Windows"), items: [
+                qsTr("Las canciones ya no se quedan en Cargando: el resolutor usa el yt-dlp incluido y no opciones que lo bloquean.")
+            ] },
+            { title: qsTr("Sesion"), items: [
+                qsTr("Iniciar sesion aplica las cookies al momento, sin reiniciar.")
+            ] },
+            { title: qsTr("Me gusta"), items: [
+                qsTr("Las listas automaticas ya no se limitan a 100 canciones."),
+                qsTr("Importar Me gusta de Spotify muestra progreso y funciona con YourLibrary.json.")
+            ] },
+            { title: qsTr("Android"), items: [
+                qsTr("Pausar manualmente no reanuda la musica al cerrar TikTok u otra app."),
+                qsTr("Interfaz mas compacta en Inicio, Libreria y listas.")
+            ] }
+        ]
+    }
+
+    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.7"
+        ? root.notes2_3_7()
+        : (root.whatsNewVersion === "2.3.6"
+        ? root.notes2_3_7()
+        : (root.whatsNewVersion === "2.3.5"
         ? root.notes2_3_5()
         : (root.whatsNewVersion === "2.3.3"
         ? root.notes2_3_3()
@@ -4478,7 +4501,7 @@ Window {
             ? root.notes2_2_0()
             : (root.whatsNewVersion === "2.1.9"
                 ? root.notes2_1_9()
-                : root.parseNotes(root.whatsNewSource, lang.current)))))))))
+                : root.parseNotes(root.whatsNewSource, lang.current)))))))))))
 
     function closeWhatsNew() {
         if (!root.whatsNewOpen)
