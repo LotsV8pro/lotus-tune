@@ -3,6 +3,12 @@
 Lo que cambia en la version mas reciente. Los paquetes estan en
 https://github.com/LotsV8pro/lotus-tune/releases.
 
+## 2.3.10 (2026-12-09)
+
+### Interfaz
+
+- El dialogo "Novedades" muestra los cambios reales de esta version en el telefono y en el escritorio, en vez del enlace al changelog de GitHub.
+
 ## 2.3.9 (2026-12-09)
 
 ### Interfaz

@@ -4505,7 +4505,9 @@ Window {
         ]
     }
 
-    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.9"
+    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.10"
+        ? root.notes2_3_9()
+        : (root.whatsNewVersion === "2.3.9"
         ? root.notes2_3_9()
         : (root.whatsNewVersion === "2.3.8"
         ? root.notes2_3_7()
@@ -4531,7 +4533,7 @@ Window {
             ? root.notes2_2_0()
             : (root.whatsNewVersion === "2.1.9"
                 ? root.notes2_1_9()
-                : root.parseNotes(root.whatsNewSource, lang.current)))))))))))))
+                : root.parseNotes(root.whatsNewSource, lang.current))))))))))))))
 
     function closeWhatsNew() {
         if (!root.whatsNewOpen)
