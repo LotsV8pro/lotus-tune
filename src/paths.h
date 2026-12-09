@@ -161,6 +161,22 @@ inline QString pythonProgram()
     return QStringLiteral("python3");
 }
 
+// yt-dlp travels next to the .exe in the Windows installer. Using the
+// absolute path means playback works even when the installer folder is not
+// on PATH (for example after a manual update/copy), instead of leaving the
+// resolver hanging before mpv ever gets a stream.
+inline QString ytdlpProgram()
+{
+#ifdef Q_OS_WIN
+    const QString bundled =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/yt-dlp.exe");
+    if (QFile::exists(bundled))
+        return bundled;
+#endif
+    const QString found = QStandardPaths::findExecutable(QStringLiteral("yt-dlp"));
+    return found.isEmpty() ? QStringLiteral("yt-dlp") : found;
+}
+
 // The arguments that go with it ("py -3" needs the flag).
 inline QStringList pythonArgs(const QString &program)
 {

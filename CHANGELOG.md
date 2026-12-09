@@ -3,6 +3,19 @@
 Lo que cambia en la version mas reciente. Los paquetes estan en
 https://github.com/LotsV8pro/lotus-tune/releases.
 
+## 2.3.7 (2026-12-09)
+
+### Windows / escritorio
+
+- La reproduccion se quedaba en "Cargando" y mpv terminaba con
+  "unrecognized file format". El resolvedor usaba `yt-dlp` desde el PATH
+  (no siempre disponible tras actualizar la instalacion) y pasaba
+  `--extractor-args youtube:player_skip=configs`, que con el yt-dlp
+  incluido aborta con "cannot access local variable 'new_player_ytcfg'".
+- Ahora se usa la ruta absoluta del `yt-dlp.exe` que viene con la app y
+  no se pasan cookies ni extractor-args al resolver de reproduccion.
+  Las cookies siguen usandose en el catalogo para las llamadas con sesion.
+
 ## 2.3.6 (2026-12-08)
 
 ### Inicio de sesion y cookies

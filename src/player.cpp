@@ -1240,16 +1240,12 @@ void Player::startResolve(ResolveJob *job, const QString &url, bool front,
     args << QStringLiteral("--no-playlist")
          << QStringLiteral("--format") << ytdlFormat();
     args << AppPaths::ytdlpJsRuntimeArgs();
-    const QString cookies =
-        AppPaths::cookiesFile();
-    if (QFile::exists(cookies)) {
-        args << QStringLiteral("--cookies") << cookies
-             << QStringLiteral("--extractor-args")
-             // player_skip=configs avoids downloading the player's
-             // configs: it trims ~0.5-1 s per resolution without
-             // affecting the playback.
-             << QStringLiteral("youtube:player_skip=configs");
-    }
+    // Do not attach cookies NOR --extractor-args here: with the bundled
+    // yt-dlp 2026.12.06, `youtube:player_skip=configs` aborts with
+    // "cannot access local variable 'new_player_ytcfg'" and the track
+    // never loads (cookies caused the same error). Plain public audio
+    // resolves fine. The catalog still uses the cookies for signed-in
+    // calls (likes, lists).
     // A URL starting with '-' must not be read as a yt-dlp option.
     args << QStringLiteral("--") << url;
 #ifdef Q_OS_ANDROID
@@ -1276,8 +1272,10 @@ void Player::startResolve(ResolveJob *job, const QString &url, bool front,
     }
     return;
 #endif
-    job->proc.setProgram(QStringLiteral("yt-dlp"));
+    job->proc.setProgram(AppPaths::ytdlpProgram());
     job->proc.setArguments(args);
+    qInfo() << "[player] resolver program:" << job->proc.program()
+            << "args:" << args.join(QLatin1Char(' '));
     // If the app dies (even with SIGKILL) the slot's yt-dlp gets SIGTERM
     // and is not left orphaned eating CPU/network. It is set before EVERY
     // start because the same QProcess is reused for several
@@ -1357,6 +1355,11 @@ Player::ResolveJob *Player::pickVictim(const QString &url)
 void Player::onResolveFinished(ResolveJob *job, int code)
 {
     job->timer.stop();
+#ifndef Q_OS_ANDROID
+    qInfo() << "[player] resolver finished code" << code
+            << "err" << QString::fromUtf8(job->proc.readAllStandardError())
+                        .trimmed().left(300);
+#endif
     job->grace = false;
     const QString url = job->url;
     job->url.clear();
