@@ -97,10 +97,18 @@ public class LotusLoginActivity extends Activity
                 // has an SAPISID and the old code closed the tab on
                 // "Siguiente", before the user could sign in. The button
                 // is the only way back.
-                if (isYoutube(url)) {
-                    String pairs = collectCookies();
-                    if (hasSession(pairs))
-                        writeCookies(pairs);
+                // Google can leave the signed-in cookies under
+                // accounts.google.com even after the tab reaches YouTube
+                // Music. Collect from every host and save as soon as a
+                // signed-in cookie is present, regardless of the final URL.
+                String pairs = collectCookies();
+                if (hasSession(pairs)) {
+                    android.util.Log.i("LotusTune", "[login] onPageFinished: "
+                        + url + " -> cookies guardadas");
+                    writeCookies(pairs);
+                } else {
+                    android.util.Log.i("LotusTune", "[login] onPageFinished: "
+                        + url + " -> sin sesion todavia");
                 }
             }
         });
@@ -122,7 +130,9 @@ public class LotusLoginActivity extends Activity
         CookieManager cm = CookieManager.getInstance();
         for (String host : new String[] {
                 "https://music.youtube.com/",
-                "https://www.youtube.com/" }) {
+                "https://www.youtube.com/",
+                "https://accounts.google.com/",
+                "https://www.google.com/" }) {
             String pairs = cm.getCookie(host);
             if (pairs == null)
                 continue;
@@ -161,6 +171,9 @@ public class LotusLoginActivity extends Activity
     private void finishIfSignedIn()
     {
         String pairs = collectCookies();
+        android.util.Log.i("LotusTune", "[login] finishIfSignedIn: "
+            + (hasSession(pairs) ? "sesion" : "sin sesion")
+            + " (" + pairs.length() + " chars)");
         if (!hasSession(pairs))
             return;
         if (writeCookies(pairs)) {

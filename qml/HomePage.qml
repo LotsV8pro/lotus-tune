@@ -46,6 +46,11 @@ Item {
     // getting cut; the desktop keeps the 172 px card.
     readonly property int deckCardWidth: {
         const avail = page.width - Theme.panelMargin * 2
+        // Phones: fewer, bigger cards. Three small squares made the cover
+        // art and the caption hard to read at arm's length; on a narrow
+        // screen two cards per row feel like a real mobile layout.
+        if (Theme.touch && avail < 520)
+            return Math.round(Math.max(120, (avail - cardSpacing) / 2.35))
         if (avail < 620)
             return Math.round(Math.max(104, (avail - 3 * cardSpacing) / 3.4))
         return 172
@@ -651,14 +656,16 @@ Item {
             // (the page goes almost edge to edge: the outer 6 dp of
             // `panelMargin` already separates the content from the glass).
             x: Theme.touch ? Theme.s3 : Theme.s5
-            y: Theme.touch ? Theme.s3 : Theme.s4
+            y: Theme.touch ? Theme.s2 : Theme.s4
             width: pageFlick.width - x * 2
-            spacing: Theme.panelGap
+            // Tighter rhythm on the phone: the desktop gaps left too much
+            // dead air between the search field and the first cards.
+            spacing: Theme.touch ? Theme.s2 : Theme.panelGap
 
             // ---- header: greeting + search box (floating island) ---------
             Island {
                 Layout.fillWidth: true
-                spacing: Theme.touch ? Theme.s3 : Theme.s4
+                spacing: Theme.touch ? Theme.s2 : Theme.s4
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -906,7 +913,10 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                visible: page.searchHistory.length === 0
+                // On the phone this empty note pushed every card down a
+                // whole line; the search field itself already says what
+                // to do. Keep it only on desktop where there is room.
+                visible: !Theme.touch && page.searchHistory.length === 0
                 text: qsTr("Todavía no hay búsquedas recientes.")
                 color: Theme.tDim(Sys.bg, Sys.text)
                 font.pixelSize: Theme.tSm
@@ -1000,6 +1010,9 @@ Item {
                 GridLayout {
                     Layout.fillWidth: true
                     rows: Theme.touch ? 0 : Math.ceil(page.picksPerPage / page.picksCols)
+                    // Narrow phones get two larger tiles per row instead of
+                    // three cramped ones; the page still shows the same six
+                    // shortcuts across two pages.
                     columns: Theme.touch ? 3 : 0
                     flow: Theme.touch ? GridLayout.LeftToRight
                                       : GridLayout.TopToBottom
@@ -1018,7 +1031,7 @@ Item {
                             // Phone tile: square photo + two caption lines
                             // below (the row pills stay on the desktop).
                             Layout.preferredHeight: Theme.touch
-                                ? (width + Theme.s2 + 50) : 58
+                                ? (Math.min(width, 110) + Theme.s2 + 42) : 58
                             // Pill always hinted (like in the reference
                             // repo): the shortcut looks accessible
                             // without passing the mouse over it.
@@ -1042,7 +1055,16 @@ Item {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: width
+                                    // A full-width square (the old
+                                    // `preferredHeight: width`) made the
+                                    // covers enormous on a 2-column phone
+                                    // grid. Cap the art and let the tile
+                                    // keep a normal card proportion.
+                                    Layout.preferredHeight: Theme.touch
+                                        ? Math.min(width, 110) : width
+                                    Layout.alignment: Theme.touch
+                                        ? Qt.AlignHCenter : Qt.AlignLeft
+                                    Layout.maximumWidth: Theme.touch ? 110 : -1
                                     radius: Theme.rMd
                                     antialiasing: true
                                     color: Theme.sAlt(Sys.bg, Sys.text)
@@ -1276,13 +1298,14 @@ Item {
                 }
             }
 
-            // ---- recommendations (radios of the history) — island -------
-            // Right after RECENT: it is the closest at hand (in the style
-            // of Spotify's «Made for you»).
+            // "Recomendado para ti" is hidden on the phone: its first card
+            // was "Me gusta" (already in the quick picks and the bottom
+            // tab) and the rest duplicated "Más escuchado". Desktop keeps
+            // it: there is room and the wider rail is useful there.
             Island {
                 Layout.fillWidth: true
                 spacing: Theme.s3
-                visible: page.viewMode === 0 && page.recCardsCache.length > 0
+                visible: !Theme.touch && page.viewMode === 0 && page.recCardsCache.length > 0
 
                 SectionTitle {
                     Layout.fillWidth: true
@@ -1292,7 +1315,6 @@ Item {
 
                 ListView {
                     id: recView
-                    visible: page.recCardsCache.length > 0
                     Layout.fillWidth: true
                     Layout.preferredHeight: page.rowHeight
                     orientation: ListView.Horizontal
@@ -1310,8 +1332,6 @@ Item {
                         subtitle: modelData.sub
                         icon: modelData.icon
                         badge: modelData.kind === "liked" ? "YT" : "RADIO"
-                        // A radio shows the photo of its artist (its face on
-                        // YouTube Music), not the cover of the first track.
                         thumb: modelData.thumb
                                || (modelData.trackId
                                    ? "https://i.ytimg.com/vi/" + modelData.trackId
@@ -1321,9 +1341,6 @@ Item {
                         coverB: page.coverB(modelData.title)
                         onClicked: { if (typeof sfx !== "undefined") sfx.play("tap"); page.openRec(modelData, false) }
                         onPlayClicked: page.openRec(modelData, true)
-                        // On hover over a radio its list is downloaded (in
-                        // the background, blocking nothing) if the page's
-                        // prefetch round has not done it yet.
                         onHoveredChanged: if (hovered && modelData
                                               && modelData.kind === "radio"
                                               && modelData.trackId

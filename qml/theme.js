@@ -78,14 +78,17 @@ var panelBorderAlpha = 0.11   // bright edge that separates the island from the 
 // default, one clear step for the page title and the now-playing title.
 // On the phone every step is bigger: at 10-12 dp the secondary text was
 // unreadable on a 6" screen (Android asks for 12 sp minimum for body text).
-var tXs = touch ? 11 : 10
-var tSm = touch ? 12 : 11
-var tMd = touch ? 13 : 12
-var tBase = touch ? 14 : 13
-var tLg = touch ? 16 : 15
-var tXl = touch ? 20 : 18
-var t2xl = touch ? 24 : 22
-var t3xl = touch ? 28 : 28
+// Phone type scale (compact by default): one step smaller than the first
+// mobile pass. Artist/search/list pages use these tokens directly and had
+// no `compact` wiring, so they looked like a desktop page shrunk down.
+var tXs = touch ? 10 : 10
+var tSm = touch ? 11 : 11
+var tMd = touch ? 12 : 12
+var tBase = touch ? 13 : 13
+var tLg = touch ? 15 : 15
+var tXl = touch ? 18 : 18
+var t2xl = touch ? 22 : 22
+var t3xl = touch ? 26 : 28
 
 // Interfaz compacta: reduce un 10% los espaciados para caber más contenido.
 function spacing(compact, base) {
@@ -119,7 +122,9 @@ var rowThin = touch ? 36 : 32
 // rowHeight reserved 42 px for a 54 px block).
 var cardLineH = function(px) { return Math.ceil(px * 1.35) }
 var cardTextH = cardLineH(tBase) * 2 + cardLineH(tSm) + s1 + 2
-var topBarH = touch ? 52 : 52
+// Phone: a shorter header gives the content more room; the desktop keeps
+// the 52 dp bar it was designed for.
+var topBarH = touch ? 48 : 52
 // The player island: the progress line with its times + one content row
 // (cover 40, transport 44). It needs 70 dp on the phone so nothing is
 // glued to the edges; the swipe-up gesture leaves no visual trace.
@@ -348,8 +353,10 @@ function size(bytes) {
 // valid. Every classic value below is the EXISTING token, unchanged.
 function isLotus(style) { return style === "lotus" }
 
-// Card radius: classic keeps rLg (18), Lotus opens to rXl + 8 (30).
-function radiusCard(style) { return isLotus(style) ? rXl + 8 : rLg }
+// Card radius: classic keeps rLg (18), Lotus opens to rXl + 8 (30) on
+// desktop. On the phone the 30 px corners looked like a desktop card
+// shrunk down; 22 px keeps the Lotus softness without the oversized arc.
+function radiusCard(style) { return isLotus(style) ? (touch ? 22 : rXl + 8) : rLg }
 
 // Side panel width: classic keeps 360 desktop / 290 phone. Lotus opens to
 // 520 / 340 so the queue and lyrics breathe on a wider surface.

@@ -335,6 +335,8 @@ signals:
     // Result of importLikedFromSpotify(): `count` songs were marked "Me gusta",
     // `message` is ready to show in a toast.
     void spotifyLikedDone(bool ok, const QString &message, int count);
+    // Progress of the Spotify "Me gusta" import (done, total).
+    void spotifyLikedProgress(int done, int total);
     // The "liked" set changed (loaded or after a vote).
     void likedChanged();
     // A list's metadata arrived (answer to fetchPlaylistInfo).
@@ -501,6 +503,7 @@ private:
     bool m_metered = false;
     QProcess m_loginProc;      // dedicated: must not disturb m_proc searches
     QProcess m_statusProc;     // one-shot token check at startup
+    bool m_statusRetryPending = false; // recheck after a fresh in-app login
     QProcess m_libraryProc;    // one-shot "my lists" fetch (ytm_api.py)
     QProcess m_artistProc;     // one-shot artists/discography/albums (ytm_api.py)
     QProcess m_plSearchProc;   // one-shot playlist search (ytm_api.py)

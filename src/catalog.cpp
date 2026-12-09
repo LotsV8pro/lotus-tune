@@ -505,6 +505,9 @@ Catalog::Catalog(SourceManager *sources, QObject *parent)
                 const QByteArray out = m_ytmProc.readAllStandardOutput();
                 const QByteArray err = m_ytmProc.readAllStandardError();
                 QString message = m_ytmOkMessage;
+                qInfo() << "[ux] ytmAction done code" << code
+                        << "out" << QString::fromUtf8(out).trimmed().left(120)
+                        << "err" << QString::fromUtf8(err).trimmed().left(160);
                 if (code != 0) {
                     const QStringList lines =
                         QString::fromUtf8(err).split(QLatin1Char('\n'),
@@ -550,6 +553,21 @@ Catalog::Catalog(SourceManager *sources, QObject *parent)
     // Spotify "Liked Songs" JSON import: its own process, same reason as the
     // playlist import (many internal searches per file).
     m_spotifyLikedProc.setProcessChannelMode(QProcess::SeparateChannels);
+    connect(&m_spotifyLikedProc, &QProcess::readyReadStandardError,
+            this, [this]() {
+        const QByteArray err = m_spotifyLikedProc.readAllStandardError();
+        for (const QByteArray &line : err.split('\n')) {
+            if (!line.startsWith("PROGRESS "))
+                continue;
+            const QList<QByteArray> parts = line.split(' ');
+            if (parts.size() >= 3) {
+                const int done = parts.at(1).toInt();
+                const int total = parts.at(2).toInt();
+                if (total > 0)
+                    emit spotifyLikedProgress(done, total);
+            }
+        }
+    });
     connect(&m_spotifyLikedProc,
             QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this](int code, QProcess::ExitStatus) {
@@ -1863,6 +1881,8 @@ void Catalog::runYtmAction(const QStringList &args, const QString &okMessage)
                                             "YouTube Music"));
         return;
     }
+    qInfo() << "[ux] runYtmAction" << args.value(1)
+            << "cookies" << QFile::exists(cookieFile());
     m_ytmOkMessage = okMessage;
     m_ytmProc.setProgram(AppPaths::pythonProgram());
     m_ytmProc.setArguments(args);
@@ -2076,11 +2096,31 @@ void Catalog::importSpotifyPlaylist(const QString &urlOrId)
 
 void Catalog::importLikedFromSpotify(const QString &filePath)
 {
-    const QString p = filePath.trimmed();
+    QString p = filePath.trimmed();
     if (p.isEmpty()) {
         emit spotifyLikedDone(false, tr("Elige el archivo JSON de Spotify"), 0);
         return;
     }
+#ifdef Q_OS_ANDROID
+    if (p.startsWith(QLatin1String("content:"))) {
+        // The Android file picker returns a content:// URI that the native
+        // helper cannot open (QFile saw "content:/..."). Stage it into the
+        // app's private cache first, same as importSession does.
+        const QJniObject j = QJniObject::callStaticObjectMethod(
+            QStringLiteral("com/lotustuneremote/app/MainActivity")
+                .toUtf8().constData(),
+            "copyUriToCache",
+            "(Ljava/lang/String;)Ljava/lang/String;",
+            QJniObject::fromString(p).object());
+        if (j.isValid())
+            p = j.toString();
+        if (p.isEmpty()) {
+            emit spotifyLikedDone(false,
+                tr("No se pudo leer el archivo elegido"), 0);
+            return;
+        }
+    }
+#endif
     if (!ytmLoggedIn() || !ytmHelperReady()
         || m_spotifyLikedProc.state() != QProcess::NotRunning) {
         emit spotifyLikedDone(
@@ -2302,6 +2342,7 @@ void Catalog::toggleLiked(const QString &videoIdOrUrl, bool currentlyLiked)
                                                 "YouTube Music"));
         return;
     }
+    qInfo() << "[ux] toggleLiked" << id << "->" << (next ? "LIKE" : "REMOVE");
     setLiked(id, next);
     rateTrack(id, next ? QStringLiteral("LIKE") : QStringLiteral("INDIFFERENT"));
 }
@@ -2663,8 +2704,21 @@ bool Catalog::ytmLoggedIn() const
 
 void Catalog::startStatusCheck()
 {
-    if (m_statusProc.state() != QProcess::NotRunning)
+    if (m_statusProc.state() != QProcess::NotRunning) {
+        // The status process from startup may still be running with the
+        // OLD cookies. Retry shortly so a fresh login is validated in this
+        // same session (no restart needed). A polling timer is used instead
+        // of `finished`: by the time the login poll calls us, the startup
+        // process may already have finished and its signal was lost.
+        if (!m_statusRetryPending) {
+            m_statusRetryPending = true;
+            QTimer::singleShot(600, this, [this]() {
+                m_statusRetryPending = false;
+                startStatusCheck();
+            });
+        }
         return;
+    }
     if (!ytmHelperReady()) {
         if (m_loginState == QLatin1String("ok"))
             m_loginState.clear();
@@ -2797,9 +2851,30 @@ void Catalog::loginYTM()
             m_loginError.clear();
             return;
         }
-        if (ytmLoggedIn()) {
-            // The file can hold cookies from an unfinished sign-in. Ask
-            // YouTube before calling the session good.
+        // A previous status check may have rejected the OLD cookies and
+        // left m_sessionRejected set. ytmLoggedIn() checks that flag BEFORE
+        // reading the file, so a fresh cookies.txt written by the WebView
+        // still looks "not logged in" and the app stays "waiting" until a
+        // restart. Clear the rejection as soon as the file has a SAPISID,
+        // then ask YouTube to validate the new session.
+        QFile f(cookieFile());
+        bool freshSession = false;
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QList<QByteArray> lines = f.readAll().split('\n');
+            for (const QByteArray &line : lines) {
+                const QList<QByteArray> cols = line.split('\t');
+                if (cols.size() >= 7) {
+                    const QByteArray name = cols.at(5).trimmed();
+                    if (name == "SAPISID" || name == "__Secure-3PAPISID"
+                        || name == "__Secure-1PAPISID") {
+                        freshSession = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (freshSession) {
+            m_sessionRejected = false;
             poll->stop();
             poll->deleteLater();
             m_loginError.clear();

@@ -19,6 +19,7 @@
 
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
@@ -1470,6 +1471,33 @@ QString tokenFromItems(const Json &items)
     return QString();
 }
 
+// Deep search for a continuation token (automatic lists such as LM put it
+// outside any shelf).
+static QString tokenFromJsonImpl(const Json &node)
+{
+    if (node.isObject()) {
+        const QJsonObject o = node.toObject();
+        const QJsonObject cc = o.value(QLatin1String("continuationCommand")).toObject();
+        const QString t = cc.value(QLatin1String("token")).toString();
+        if (!t.isEmpty())
+            return t;
+        for (QJsonObject::const_iterator it = o.constBegin(); it != o.constEnd(); ++it) {
+            const QString found = tokenFromJsonImpl(Json(it.value()));
+            if (!found.isEmpty())
+                return found;
+        }
+    } else if (node.isArray()) {
+        const QJsonArray a = node.toArray();
+        for (const QJsonValue &v : a) {
+            const QString found = tokenFromJsonImpl(Json(v));
+            if (!found.isEmpty())
+                return found;
+        }
+    }
+    return QString();
+}
+static QString tokenFromJson(const Json &node) { return tokenFromJsonImpl(node); }
+
 // python _continuation_items.
 Json continuationItems(const Json &resp)
 {
@@ -1536,8 +1564,23 @@ QJsonArray playlistTracks(const QString &listId)
     const Json shelf =
         vfind(r.obj, QStringLiteral("musicPlaylistShelfRenderer"));
     if (!shelf.isObject()) {
-        // Lists without a shelf (some automatic ones): from the whole tree.
+        // Automatic lists such as "Me gusta" (LM) have no
+        // musicPlaylistShelfRenderer: the tracks come from the whole tree
+        // and YouTube returns them in blocks of 100. Look for a
+        // continuation in the whole response and keep paging, otherwise
+        // LM is silently capped at 100.
         collectTracks(r.obj, &found, &seen);
+        QString token = tokenFromJson(r.obj);
+        for (int round = 0; round < 50 && !token.isEmpty(); ++round) {
+            const NetResult cr = postJson(QStringLiteral("browse"),
+                QJsonObject{{QLatin1String("continuation"), token}});
+            dieOnNet(cr);
+            const Json items2 = continuationItems(cr.obj);
+            if (!items2.isArray())
+                break;
+            collectTracks(items2, &found, &seen);
+            token = tokenFromItems(items2);
+        }
         return found;
     }
     const QJsonArray items =
@@ -2827,6 +2870,10 @@ void cmdImportLiked(const QString &path, int limit)
         }
         liked.insert(vid);
         count++;
+        // Report progress so the UI can paint a real progress bar during
+        // an import of hundreds of songs (it used to look frozen).
+        if ((i + 1) % 5 == 0 || i + 1 == names.size())
+            std::fprintf(stderr, "PROGRESS %d/%d\n", i + 1, names.size());
     }
     if (!count)
         die(QStringLiteral("ninguna canción se pudo marcar como Me gusta"));

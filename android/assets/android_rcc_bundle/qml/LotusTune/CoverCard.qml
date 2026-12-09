@@ -117,7 +117,10 @@ Item {
         height: 30
         radius: 15
         antialiasing: true
-        visible: card.showActions && (hover.hovered || Theme.touch)
+        // On the phone a download arrow on every card was noise (most
+        // lists are online). Keep the "saved" check, hide the arrow.
+        visible: card.showActions
+                 && (Theme.touch ? card.downloaded : hover.hovered)
         color: dlMa.containsMouse ? Theme.hover(Sys.bg) : Theme.alpha(Sys.bg, 0.72)
         Behavior on color { ColorAnimation { duration: Theme.fastMs } }
         Glyph {

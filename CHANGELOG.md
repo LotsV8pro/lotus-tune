@@ -3,6 +3,33 @@
 Lo que cambia en la version mas reciente. Los paquetes estan en
 https://github.com/LotsV8pro/lotus-tune/releases.
 
+## 2.3.6 (2026-12-08)
+
+### Inicio de sesion y cookies
+
+- Al iniciar sesion con Google, las cookies se aplicaban solo tras reiniciar: el sondeo comprobaba un flag de sesion rechazada antes de leer el archivo nuevo. Ahora detecta el SAPISID en `cookies.txt`, limpia el flag y valida la sesion en el mismo arranque.
+- El inicio de sesion del telefono recoge las cookies de `accounts.google.com` y `www.google.com`, no solo de los dominios de YouTube, y guarda la sesion en cuanto aparece.
+- Las listas y los "Me gusta" se cargan solos tras el login (`refreshLikedSet` no estaba expuesto a QML y lanzaba `TypeError`; ahora se llama a `syncLiked`).
+
+### Reproduccion y notificacion
+
+- Pausar manualmente y abrir otra app multimedia (TikTok, YouTube...) ya no reanuda la cancion al volver. Se distingue la pausa explicita de la que envia el propio servicio por perdida de foco.
+- La notificacion tenia cuatro acciones en la vista compacta y se republicaba en cada busqueda/volumen: ahora tiene tres y solo se actualiza cuando cambia el estado visible. Desaparecen los errores de Dynamic Island en MIUI.
+- Los botones del reproductor usan `MouseArea` (el `TapHandler` no respondia al tacto) y miden 44 dp en el telefono.
+
+### Listas y "Me gusta"
+
+- "Me gusta" ya no se limita a 100 canciones: las listas automaticas de YouTube Music se paginan con su token de continuacion (243 en la prueba; 1005 tras importar desde Spotify).
+- Importar "Me gusta" desde Spotify funciona con `YourLibrary.json` del ZIP de Datos de la cuenta y con URIs `content://` del selector de archivos. Muestra barra de progreso y contador durante la importacion.
+- Se corrige el texto de ayuda, que indicaba un `LikedSongs1.json` que no existe en esas exportaciones.
+
+### Interfaz en el telefono
+
+- Inicio: tarjetas de 110 px en tres columnas, sin texto muerto de busquedas y con menos espacios; la seccion "Recomendado para ti" se oculta por duplicada.
+- Libreria: una sola fila de filtros, tres columnas reales y sin iconos de descarga sobre cada tarjeta.
+- Vista de lista: caratula y botones compactos, titulos a dos lineas y acciones en menos filas.
+- Escala de fuentes y cabeceras adaptadas; estilo Lotus y modo compacto por defecto en el telefono.
+
 ## 2.3.5 (2026-12-03)
 
 ### Letras

@@ -207,7 +207,8 @@ Rectangle {
         z: 2
         spacing: Theme.s1
         visible: (tileHover.hovered || tileMa.containsMouse
-                  || dlMa.containsMouse || rmMa.containsMouse || Theme.touch)
+                  || dlMa.containsMouse || rmMa.containsMouse
+                  || (Theme.touch && (tile.downloaded || tile.removable)))
             && (tile.downloadable || tile.downloaded || tile.removable)
 
         // Mismo boton para las dos cosas: si la lista no esta descargada
@@ -216,7 +217,11 @@ Rectangle {
         // quiere desinstalar.
         Rectangle {
             id: dlBtn
-            visible: tile.downloadable || tile.downloaded
+            // On the phone the arrow on every tile was visual noise:
+            // most lists are online. Keep the "saved" check, which is
+            // real state, and leave downloading to the list view.
+            visible: Theme.touch ? tile.downloaded
+                                 : (tile.downloadable || tile.downloaded)
             width: 30
             height: 30
             radius: Theme.rPill

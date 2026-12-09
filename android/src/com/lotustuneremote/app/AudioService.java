@@ -60,9 +60,11 @@ public class AudioService extends Service
     private static AudioFocusRequest sFocusReq = null;
     private static AudioManager.OnAudioFocusChangeListener sFocusListener = null;
     private static boolean sPausedByLoss = false;
-    // Set whenever the app reports playing=false (the user paused). A focus
-    // gain must never override an explicit pause.
+    // Set when the user pauses by hand. A focus gain must never override it.
     private static boolean sUserPaused = false;
+    // Sequence of the last PAUSE we sent because of a focus loss. When Qt
+    // echoes that state back, it is not a user pause.
+    private static int sFocusPauseSeq = -1;
     // Unplugged headphones / Bluetooth disconnection. A focus change is not
     // always delivered for it (and a transient loss may be resumed), so the
     // system's BECOMING_NOISY broadcast is the reliable signal to stop.
@@ -123,6 +125,24 @@ public class AudioService extends Service
         }
     }
 
+    /** Called from Qt after it reports a new playing state. */
+    public static void reportPlaying(boolean playing)
+    {
+        // If this PAUSE is the one we sent because of a focus loss, it is
+        // not a user pause: keep sUserPaused as it was so a later GAIN can
+        // resume. Any other false comes from the in-app play/pause button.
+        if (!playing) {
+            if (sFocusPauseSeq != PlayerWidget.sSeq)
+                sUserPaused = true;
+            sFocusPauseSeq = -1;
+        } else {
+            sUserPaused = false;
+            sPausedByLoss = false;
+        }
+        android.util.Log.i("LotusTune", "[focus] reportPlaying=" + playing
+            + " userPaused=" + sUserPaused);
+    }
+
     static void refresh(Context c)
     {
         if (c == null)
@@ -165,7 +185,11 @@ public class AudioService extends Service
     private static void doRefresh(Context c)
     {
         sApp = c;
-        sUserPaused = !PlayerWidget.sPlaying;
+        // Do NOT derive sUserPaused from the current playing state here.
+        // A focus-driven PAUSE also reaches update(false) and would mark
+        // the song as "paused by the user", so a later GAIN could never
+        // resume it. sUserPaused is only changed by explicit play/pause
+        // actions (notification, MediaSession, in-app button).
         ensureChannel(sApp);
         ensureSession(sApp);
         loadArt(sApp);
@@ -175,6 +199,18 @@ public class AudioService extends Service
         // widget nobody can add wasted work on the UI thread.
         PlayerWidget.attach(sApp);
         beat(sApp);
+        // Qt calls refresh on every seek/volume change. Reposting an
+        // identical notification made MIUI's Dynamic Island churn (and log
+        // "tried to update with no new data"). Only the visible state
+        // matters here; the progress bar is extrapolated by the system.
+        final String notifKey = PlayerWidget.sTitle + "\u0000"
+                + PlayerWidget.sArtist + "\u0000" + PlayerWidget.sPlaying
+                + "\u0000" + PlayerWidget.sFav + "\u0000"
+                + PlayerWidget.sShuffle + "\u0000" + PlayerWidget.sRepeat
+                + "\u0000" + (sArt != null ? "art" : "-");
+        if (notifKey.equals(sLastNotifKey))
+            return;
+        sLastNotifKey = notifKey;
         try {
             NotificationManager nm = sApp.getSystemService(NotificationManager.class);
             if (nm != null)
@@ -209,8 +245,17 @@ public class AudioService extends Service
         // The system asks through here (headphones, watch, car): it is turned
         // into the same actions as the widget and C++ runs them.
         s.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { push("PLAY"); }
-            @Override public void onPause() { push("PAUSE"); }
+            @Override public void onPlay() {
+                sUserPaused = false;
+                sPausedByLoss = false;
+                push("PLAY");
+            }
+            @Override public void onPause() {
+                sUserPaused = true;
+                sPausedByLoss = false;
+                push("PAUSE");
+                sFocusPauseSeq = PlayerWidget.sSeq;
+            }
             @Override public void onSkipToNext() { push("NEXT"); }
             @Override public void onSkipToPrevious() { push("PREV"); }
             // Extra buttons of the system media cards (MIUI, Samsung, car...):
@@ -240,12 +285,14 @@ public class AudioService extends Service
                 {
                     android.util.Log.i("LotusTune", "[focus] change=" + change
                         + " playing=" + PlayerWidget.sPlaying
-                        + " pausedByLoss=" + sPausedByLoss);
+                        + " pausedByLoss=" + sPausedByLoss
+                        + " userPaused=" + sUserPaused);
                     if (change == AudioManager.AUDIOFOCUS_LOSS) {
                         // Perdida definitiva (otra app pone musica): pausar
                         // y no reanudar solos.
                         sPausedByLoss = false;
                         push("PAUSE");
+                        sFocusPauseSeq = PlayerWidget.sSeq;
                     } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                         // Call, notification, short video: pause and resume when the focus comes
                         // back, BUT only when it really was playing. If the user had paused it
@@ -253,6 +300,7 @@ public class AudioService extends Service
                         // own).
                         sPausedByLoss = PlayerWidget.sPlaying;
                         push("PAUSE");
+                        sFocusPauseSeq = PlayerWidget.sSeq;
                     } else if (change == AudioManager.AUDIOFOCUS_GAIN
                                && sPausedByLoss && !sUserPaused) {
                         sPausedByLoss = false;
@@ -340,12 +388,24 @@ public class AudioService extends Service
             sBeatHandler.postDelayed(sBeatRunnable, BEAT_MS);
     }
 
+    // Last values pushed to the MediaSession. Qt calls refresh() on every
+    // seek/volume change; republishing identical metadata/state made MIUI
+    // log "tried to update with no new data" and churn the Dynamic Island.
+    private static String sLastMetaKey = null;
+    private static String sLastStateKey = null;
+    private static String sLastNotifKey = null;
+
     private static void updateSession()
     {
         MediaSession s = sSession;
         if (s == null)
             return;
-        MediaMetadata.Builder md = new MediaMetadata.Builder()
+        final String metaKey = PlayerWidget.sTitle + "\u0000"
+                + PlayerWidget.sArtist + "\u0000" + PlayerWidget.sDurMs
+                + "\u0000" + (sArt != null ? "art" : "-");
+        if (!metaKey.equals(sLastMetaKey)) {
+            sLastMetaKey = metaKey;
+            MediaMetadata.Builder md = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE,
                            PlayerWidget.sTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST,
@@ -358,7 +418,13 @@ public class AudioService extends Service
         if (sArt != null)
             md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, sArt);
         s.setMetadata(md.build());
-        PlaybackState.Builder ps = new PlaybackState.Builder()
+        }
+        final String stateKey = PlayerWidget.sPlaying + "\u0000"
+                + PlayerWidget.sFav + "\u0000" + PlayerWidget.sShuffle
+                + "\u0000" + PlayerWidget.sRepeat;
+        if (!stateKey.equals(sLastStateKey)) {
+            sLastStateKey = stateKey;
+            PlaybackState.Builder ps = new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY
                           | PlaybackState.ACTION_PAUSE
                           | PlaybackState.ACTION_PLAY_PAUSE
@@ -393,15 +459,14 @@ public class AudioService extends Service
                             : PlayerWidget.sRepeat == 1
                                 ? R.drawable.on_ic_w_repeat
                                 : R.drawable.ic_w_repeat).build());
-        // No position or duration on purpose: that way the system does not
-        // paint a progress bar that cannot be dragged.
-        // With speed 1 and a valid position the system extrapolates on its
-        // own: the bar of the notification moves without the app refreshing it
-        // every second.
-        ps.setState(PlayerWidget.sPlaying ? PlaybackState.STATE_PLAYING
-                                          : PlaybackState.STATE_PAUSED,
-                    PlayerWidget.sPosMs, PlayerWidget.sPlaying ? 1f : 0f);
-        s.setPlaybackState(ps.build());
+            // Position is deliberately omitted: with speed 1 and a valid
+            // position the system extrapolates the bar on its own, so the
+            // notification does not need a refresh every second.
+            ps.setState(PlayerWidget.sPlaying ? PlaybackState.STATE_PLAYING
+                                              : PlaybackState.STATE_PAUSED,
+                        PlayerWidget.sPosMs, PlayerWidget.sPlaying ? 1f : 0f);
+            s.setPlaybackState(ps.build());
+        }
     }
 
     // ---- caratula -----------------------------------------------------
@@ -615,8 +680,11 @@ public class AudioService extends Service
         b.setCustomContentView(views);
         b.setCustomBigContentView(views);
         if (Build.VERSION.SDK_INT >= 21) {
+            // Three compact actions: previous / play / next. Four made
+            // MIUI's Dynamic Island mis-measure the media row and log
+            // "checkError" over and over with the notification collapsed.
             Notification.MediaStyle ms = new Notification.MediaStyle()
-                    .setShowActionsInCompactView(0, 1, 2, 3);
+                    .setShowActionsInCompactView(0, 1, 2);
             if (sSession != null)
                 ms.setMediaSession(sSession.getSessionToken());
             b.setStyle(ms);

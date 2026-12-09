@@ -1612,6 +1612,11 @@ Item {
                     // "Radio de Serj Tankian…" was cut at the right edge.
                     Layout.preferredWidth: Theme.touch ? 104 : 168
                     Layout.preferredHeight: Theme.touch ? 104 : 168
+                    // RowLayout was stretching the cover to fill the tall
+                    // metadata column on the phone; cap it explicitly.
+                    Layout.maximumWidth: Theme.touch ? 104 : 168
+                    Layout.maximumHeight: Theme.touch ? 104 : 168
+                    Layout.fillHeight: false
                     radius: Theme.rXl
                     antialiasing: true
                     color: Theme.alpha(Sys.text, 0.08)
@@ -1740,6 +1745,8 @@ Item {
                 // accent colour.
                 Rectangle {
                     Layout.preferredHeight: Theme.touch ? 40 : 32
+                    Layout.maximumHeight: Theme.touch ? 40 : 32
+                    Layout.fillHeight: false
                     implicitWidth: playAllRow.implicitWidth + 44
                     radius: Theme.rPill
                     antialiasing: true
@@ -1940,7 +1947,7 @@ Item {
                 Rectangle {
                     // Fixed width so the Flow can wrap it with the other
                     // controls on a narrow phone screen.
-                    width: Theme.touch ? 200 : 220
+                    width: Theme.touch ? 160 : 220
                     height: Theme.touch ? 40 : 32
                     radius: Theme.rPill
                     antialiasing: true
@@ -2092,6 +2099,9 @@ Item {
                             color: Sys.text
                         }
                         Text {
+                            // On the phone the label made this a third
+                            // full row; the plus glyph is enough.
+                            visible: !Theme.touch
                             text: qsTr("Añadir a la cola")
                             color: Sys.text
                             font.pixelSize: 14
@@ -2798,9 +2808,12 @@ Item {
                                 text: modelData.title || ""
                                 color: page.isNowPlaying(modelData)
                                        ? Theme.accentOn(Sys.accent, Sys.bg) : Sys.text
-                                font.pixelSize: Theme.tLg
+                                // The old single line cut long titles
+                                // ("Shattered By Broken D..."). On the
+                                // phone let them wrap to two lines.
+                                font.pixelSize: Theme.touch ? Theme.tBase : Theme.tLg
                                 elide: Text.ElideRight
-                                maximumLineCount: 1
+                                maximumLineCount: Theme.touch ? 2 : 1
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -2860,7 +2873,14 @@ Item {
                 Layout.fillWidth: true
                 spacing: Theme.s2
 
-                readonly property var items: [
+                // "Géneros" stays on desktop: on a phone the second filter
+                // row (Todo/YouTube/SoundCloud/Descargas) plus this one
+                // made the top of the page all tabs and no content.
+                readonly property var items: Theme.touch ? [
+                    { t: 0, name: qsTr("Biblioteca") },
+                    { t: 1, name: qsTr("Artistas") },
+                    { t: 4, name: qsTr("Descargadas") }
+                ] : [
                     { t: 0, name: qsTr("Biblioteca") },
                     { t: 1, name: qsTr("Artistas") },
                     { t: 5, name: qsTr("Géneros") },
@@ -2919,8 +2939,10 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 // Import a public Spotify playlist into YouTube Music.
+                // Hidden on the phone: it looked like a stray pencil
+                // next to the tabs and the same action lives in Ajustes.
                 Rectangle {
-                    visible: !page.localSelected
+                    visible: !page.localSelected && !Theme.touch
                     Layout.preferredWidth: Theme.pillH
                     Layout.preferredHeight: Theme.pillH
                     radius: Theme.rPill
@@ -3030,8 +3052,10 @@ Item {
                 }
 
                 // Create / add a list by URL: the form unfolds from here
-                // instead of taking room all the time.
+                // instead of taking room all the time. Hidden on the phone:
+                // it was cut off at the right edge of the tab row.
                 Rectangle {
+                    visible: !Theme.touch
                     Layout.preferredHeight: Theme.touch ? 40 : Theme.pillH
                     implicitWidth: Math.max(Theme.touch ? 40 : 0,
                                             createRow.implicitWidth + Theme.s4)
@@ -3079,7 +3103,11 @@ Item {
             // ---- source filter chips (library grid only) ---------------
             RowLayout {
                 Layout.fillWidth: true
-                visible: !page.localSelected && page.libraryTab !== 1 && page.libraryTab !== 5 && !page.showingTracks
+                // On the phone the first row of tabs is enough: this second
+                // row of source chips made the top of the page all filters.
+                visible: !Theme.touch && !page.localSelected
+                         && page.libraryTab !== 1 && page.libraryTab !== 5
+                         && !page.showingTracks
                 spacing: Theme.s2
                 clip: true
 
@@ -4116,10 +4144,11 @@ Item {
                     cacheBuffer: 800
                     boundsBehavior: Flickable.StopAtBounds
                     flow: GridView.FlowLeftToRight
-                    // The grid's own width is computed before the StackLayout
-                    // gives this page its final size, so use the parent width
-                    // (which updates with the layout) to size the cells.
-                    readonly property real gridW: Window.width - 2 * Theme.panelMargin
+                    // Use the grid's own width: Window.width included the
+                    // side gutters, so three cells were computed too wide
+                    // and only two cards fit on the phone.
+                    readonly property real gridW: width > 0 ? width
+                                                           : Window.width - 2 * Theme.panelMargin
                     readonly property real tileW: page.gridTileW(gridW)
                     cellWidth: page.gridCellW(gridW)
                     cellHeight: tileW + 56

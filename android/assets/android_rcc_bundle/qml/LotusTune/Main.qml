@@ -1829,7 +1829,11 @@ Window {
                 return
             Qt.callLater(function() {
                 catalog.refreshYtmLibrary()
-                catalog.refreshLikedSet()
+                // refreshLikedSet() is private in C++; the QML-facing
+                // method is syncLiked(). Calling the private one threw a
+                // TypeError and the "liked" set was never refreshed after
+                // login, so likes from other devices never appeared.
+                catalog.syncLiked()
             })
         }
     }
@@ -2029,7 +2033,11 @@ Window {
         root.shortcutQueue = cfgGet("shortcutQueue") || "Q"
         root.shortcutFullscreen = cfgGet("shortcutFullscreen") || "F11"
         followSys = cfgGet("followSystem") !== "false"
+        // Phone: compact spacing and type are the default (the desktop
+        // layout felt too spread out on a 6" screen). It can still be
+        // turned off explicitly in Ajustes -> Apariencia.
         root.compactUi = cfgGet("compactUi") === "true"
+                         || (root.isPhone && cfgGet("compactUi") === "")
         root.pageOrder = root.orderedPagesFromString(cfgGet("pageOrder"))
         {
             const cs = parseInt(cfgGet("coverSizeMode"))
@@ -4431,7 +4439,30 @@ Window {
         ]
     }
 
-    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.3"
+    function notes2_3_5() {
+        return [
+            { title: qsTr("Letras"), items: [
+                qsTr("Los proveedores se inician escalonados y no mezclan letras al saltar rapido."),
+                qsTr("El ajuste manual del desfase va en pasos de 50 milisegundos, sin saltos.")
+            ] },
+            { title: qsTr("Sesion"), items: [
+                qsTr("Iniciar sesion con una consulta en curso ya no deja las listas vacias."),
+                qsTr("Al cerrar sesion, las listas de la cuenta desaparecen al instante.")
+            ] },
+            { title: qsTr("Reproduccion"), items: [
+                qsTr("Pausar antes de abrir otra media no reanuda la musica al volver."),
+                qsTr("Abrir una lista ya no frena la interfaz calentando canciones.")
+            ] },
+            { title: qsTr("Android"), items: [
+                qsTr("La notificacion muestra aleatorio, bucle y me gusta en los botones."),
+                qsTr("Arranque mas rapido y menos memoria usada.")
+            ] }
+        ]
+    }
+
+    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.5"
+        ? root.notes2_3_5()
+        : (root.whatsNewVersion === "2.3.3"
         ? root.notes2_3_3()
         : (root.whatsNewVersion === "2.3.2"
         ? root.notes2_3_2()
@@ -4447,7 +4478,7 @@ Window {
             ? root.notes2_2_0()
             : (root.whatsNewVersion === "2.1.9"
                 ? root.notes2_1_9()
-                : root.parseNotes(root.whatsNewSource, lang.current))))))))
+                : root.parseNotes(root.whatsNewSource, lang.current)))))))))
 
     function closeWhatsNew() {
         if (!root.whatsNewOpen)
@@ -7304,12 +7335,14 @@ Window {
                             spacing: Theme.spacing(root.compactUi, Theme.s3)
                             property string importStatus: ""
                             property bool importBusy: false
+                            property int importDone: 0
+                            property int importTotal: 0
 
                             Text {
                                 Layout.fillWidth: true
                                 text: qsTr("1) En Spotify: Ajustes > Privacidad > Exportar datos.")
-                                      + "\n" + qsTr("2) Descomprime el ZIP y busca LikedSongs1.json.")
-                                      + "\n" + qsTr("3) Elige ese archivo aquí para marcar cada canción como Me gusta en YouTube Music.")
+                                      + "\n" + qsTr("2) Del ZIP de «Datos de la cuenta», extrae YourLibrary.json (no sirve el de historial de escuchas).")
+                                      + "\n" + qsTr("3) Copia ese JSON al teléfono y elígelo aquí: tus canciones guardadas se marcarán en YouTube Music.")
                                 color: Theme.tDim(Sys.bg, Sys.text)
                                 font.pixelSize: Theme.font(root.compactUi, Theme.tSm)
                                 wrapMode: Text.WordWrap
@@ -7326,25 +7359,59 @@ Window {
                                 Layout.fillWidth: true
                                 visible: spotifyLikedPane.importStatus !== ""
                                 text: spotifyLikedPane.importStatus
+                                      + (spotifyLikedPane.importTotal > 0
+                                         ? "  " + spotifyLikedPane.importDone
+                                           + "/" + spotifyLikedPane.importTotal
+                                         : "")
                                 color: Sys.text
                                 font.pixelSize: Theme.font(root.compactUi, Theme.tSm)
                                 wrapMode: Text.WordWrap
                             }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 6
+                                radius: 3
+                                visible: spotifyLikedPane.importBusy
+                                         && spotifyLikedPane.importTotal > 0
+                                color: Theme.alpha(Sys.text, 0.12)
+                                Rectangle {
+                                    width: parent.width * (spotifyLikedPane.importDone
+                                        / Math.max(1, spotifyLikedPane.importTotal))
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: Sys.accent
+                                    Behavior on width {
+                                        NumberAnimation { duration: Theme.fastMs }
+                                    }
+                                }
+                            }
                             FileDialog {
                                 id: spotifyLikedDialog
-                                title: qsTr("Elegir LikedSongs1.json")
+                                title: qsTr("Elegir YourLibrary.json de Spotify")
                                 nameFilters: [qsTr("JSON de Spotify (*.json)")]
                                 onAccepted: {
-                                    const path = selectedFile.toString().replace("file://", "")
+                                    // Keep content:// URIs intact: C++ stages
+                                    // them into the app cache. Only file://
+                                    // needs stripping on desktop.
+                                    let path = selectedFile.toString()
+                                    if (path.startsWith("file://"))
+                                        path = path.replace("file://", "")
                                     spotifyLikedPane.importBusy = true
+                                    spotifyLikedPane.importDone = 0
+                                    spotifyLikedPane.importTotal = 0
                                     spotifyLikedPane.importStatus = qsTr("Importando Me gusta…")
                                     catalog.importLikedFromSpotify(path)
                                 }
                             }
                             Connections {
                                 target: catalog
+                                function onSpotifyLikedProgress(done, total) {
+                                    spotifyLikedPane.importDone = done
+                                    spotifyLikedPane.importTotal = total
+                                }
                                 function onSpotifyLikedDone(ok, message, count) {
                                     spotifyLikedPane.importBusy = false
+                                    spotifyLikedPane.importDone = count
                                     spotifyLikedPane.importStatus = message || ""
                                     root.toast(message)
                                 }

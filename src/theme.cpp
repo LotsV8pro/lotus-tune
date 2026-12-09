@@ -68,8 +68,18 @@ AppTheme::AppTheme(QObject *parent) : QObject(parent)
     // "classic" so existing installs keep the interface they had.
     {
         QSettings s(QStringLiteral("lotus-tune"), QStringLiteral("lotus-tune"));
+        // Phones start in the Lotus interface: the classic layout felt like
+        // a desktop window shrunk to the screen. A style the user already
+        // picked is always respected.
+#ifdef Q_OS_ANDROID
+        const QString defaultStyle = s.contains(QStringLiteral("interfaceStyle"))
+                                     ? QStringLiteral("classic")
+                                     : QStringLiteral("lotus");
+#else
+        const QString defaultStyle = QStringLiteral("classic");
+#endif
         m_interfaceStyle = s.value(QStringLiteral("interfaceStyle"),
-                                   QStringLiteral("classic")).toString();
+                                   defaultStyle).toString();
         if (m_interfaceStyle != QStringLiteral("lotus"))
             m_interfaceStyle = QStringLiteral("classic");
 

@@ -2776,6 +2776,19 @@ void Player::updateWidget(const QString &title, const QString &artist,
         jt.object(), ja.object(), jboolean(playing), jboolean(shuffle),
         jint(repeat), jboolean(fav), ju.object(),
         jlong(qint64(position * 1000.0)), jlong(qint64(duration * 1000.0)));
+    // Tell the service when the state actually changes, so it can tell a
+    // hand pause from the PAUSE it sent itself on a focus loss. Only on
+    // transitions: updateWidget runs on every seek/volume change.
+    static bool sLastWidgetPlaying = false;
+    static bool sFirstWidgetState = true;
+    if (ltServiceJava()
+        && (sFirstWidgetState || sLastWidgetPlaying != playing)) {
+        sFirstWidgetState = false;
+        sLastWidgetPlaying = playing;
+        QJniObject::callStaticMethod<void>(
+            "com/lotustuneremote/app/AudioService", "reportPlaying",
+            "(Z)V", jboolean(playing));
+    }
     jobject ctx = ltAndroidContext();
     if (ctx && ltServiceJava())
         QJniObject::callStaticMethod<void>(

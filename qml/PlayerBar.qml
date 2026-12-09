@@ -210,8 +210,11 @@ Rectangle {
         property string kind: "play"
         property bool active: false
         property color iconColor: Sys.text
-        property int diameter: bar.compact ? 40 : 34
-        property real glyph: bar.compact ? 22 : 20
+        // 44 dp on the phone: the 40 dp buttons were usable but still on
+        // the small side for one-handed use after the bar lost its extra
+        // controls. The desktop keeps the compact 34 dp pill.
+        property int diameter: bar.compact ? 44 : 34
+        property real glyph: bar.compact ? 24 : 20
         signal tapped()
         // Inside a RowLayout `width` is ignored: without a preferred size
         // every button collapsed to the same spot and the queue tap hit
@@ -248,10 +251,16 @@ Rectangle {
             opacity: bb.active ? 1.0 : (bbHover.hovered ? 0.95 : 0.62)
             Behavior on opacity { NumberAnimation { duration: Theme.fastMs } }
         }
-        TapHandler {
-            onPressedChanged: bb.fingerPressed = pressed
+        // MouseArea, not TapHandler: on the phone build TapHandler often
+        // never fires with touch (the bottom nav had the same problem),
+        // which made the transport and the like button feel dead.
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onPressed: bb.fingerPressed = true
+            onReleased: bb.fingerPressed = false
             onCanceled: bb.fingerPressed = false
-            onTapped: { popAnim.restart(); if (typeof sfx !== 'undefined') sfx.play('tap'); bb.tapped() }
+            onClicked: { popAnim.restart(); if (typeof sfx !== 'undefined') sfx.play('tap'); bb.tapped() }
         }
     }
 
@@ -1168,8 +1177,8 @@ Rectangle {
                         kind: bar.liked ? "heart" : "heart-outline"
                         active: bar.liked
                         // The liked heart is a fill: size is what makes it
-                        // read as bolder, weight only affects strokes.
-                        diameter: bar.liked ? 40 : 34
+                        // read as bolder, weight only affects strokes. Let
+                        // the component own the touch size (44 dp).
                         glyph: bar.liked ? 21 : 17
                         iconColor: bar.canInteract ? Sys.text
                                                    : Theme.tFaint(Sys.bg, Sys.text)
@@ -1184,7 +1193,6 @@ Rectangle {
 
                     BarButton {
                         kind: bar.playing ? "pause" : "play"
-                        diameter: 40
                         glyph: 20
                         active: bar.playing
                         onTapped: {
@@ -1287,8 +1295,10 @@ Rectangle {
                             target: bar
                             function onPlayingChanged() { glyphSwapC.restart() }
                         }
-                        TapHandler {
-                            onTapped: {
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
                                 if (typeof sfx !== "undefined") sfx.play("tap")
                                 bar.toggle()
                             }

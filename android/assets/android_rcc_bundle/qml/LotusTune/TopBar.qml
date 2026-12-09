@@ -31,9 +31,9 @@ Rectangle {
             anchors.fill: parent
             // Same gutter as the page content (almost edge to edge on the
             // phone, 24 dp on the desktop).
-            anchors.leftMargin: Theme.touch ? Theme.s3 : Theme.s4
-            anchors.rightMargin: Theme.touch ? Theme.s2 : Theme.s3
-            spacing: Theme.s2
+            anchors.leftMargin: Theme.touch ? Theme.s2 : Theme.s4
+            anchors.rightMargin: Theme.touch ? Theme.s1 : Theme.s3
+            spacing: Theme.touch ? Theme.s1 : Theme.s2
 
             // Back: only when the page is a child of another. Round
             // button.
@@ -64,10 +64,13 @@ Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 text: top.title
                 color: Sys.text
-                font.pixelSize: Theme.touch ? Theme.tXl : Theme.tLg
+                font.pixelSize: Theme.touch ? Theme.tLg : Theme.tLg
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 maximumLineCount: 1
+                // A long page title must not push the settings gear off
+                // the right edge of a 384 dp phone.
+                Layout.maximumWidth: Theme.touch ? top.width - 130 : -1
             }
 
             Item { Layout.fillWidth: true }
