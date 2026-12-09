@@ -4479,7 +4479,35 @@ Window {
         ]
     }
 
-    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.8"
+    function notes2_3_9() {
+        return [
+            { title: qsTr("Interfaz"), items: [
+                qsTr("El dialogo Novedades muestra los cambios reales de la version, en telefono y escritorio."),
+                qsTr("Inicio, Libreria y vista de lista mas compactos en el telefono."),
+                qsTr("Estilo Lotus y modo compacto por defecto en el telefono.")
+            ] },
+            { title: qsTr("Sesion"), items: [
+                qsTr("Iniciar sesion aplica las cookies al momento, sin reiniciar."),
+                qsTr("Las listas y los Me gusta se cargan solos tras entrar."),
+                qsTr("Sin cookies validas se muestra Modo invitado en vez de una sesion falsa.")
+            ] },
+            { title: qsTr("Me gusta y listas"), items: [
+                qsTr("Las listas automaticas ya no se limitan a 100 canciones."),
+                qsTr("Importar Me gusta de Spotify funciona con YourLibrary.json y muestra progreso.")
+            ] },
+            { title: qsTr("Reproduccion"), items: [
+                qsTr("Pausar manualmente no reanuda la musica al cerrar otra app."),
+                qsTr("Windows usa el yt-dlp incluido y las canciones no se quedan en Cargando.")
+            ] },
+            { title: qsTr("Rendimiento"), items: [
+                qsTr("Windows deja de recargar el tema en bucle al escribir la configuracion.")
+            ] }
+        ]
+    }
+
+    readonly property var whatsNewSections: root.whatsNewVersion === "2.3.9"
+        ? root.notes2_3_9()
+        : (root.whatsNewVersion === "2.3.8"
         ? root.notes2_3_7()
         : (root.whatsNewVersion === "2.3.7"
         ? root.notes2_3_7()
@@ -4503,7 +4531,7 @@ Window {
             ? root.notes2_2_0()
             : (root.whatsNewVersion === "2.1.9"
                 ? root.notes2_1_9()
-                : root.parseNotes(root.whatsNewSource, lang.current))))))))))))
+                : root.parseNotes(root.whatsNewSource, lang.current)))))))))))))
 
     function closeWhatsNew() {
         if (!root.whatsNewOpen)
