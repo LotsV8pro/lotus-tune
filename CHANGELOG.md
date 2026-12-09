@@ -3,6 +3,17 @@
 Lo que cambia en la version mas reciente. Los paquetes estan en
 https://github.com/LotsV8pro/lotus-tune/releases.
 
+## 2.3.9 (2026-12-09)
+
+### Interfaz
+
+- El dialogo "Novedades" muestra los cambios reales de la version, no un enlace al changelog de GitHub.
+- Se corrige el estado de sesion tras actualizar: si no hay cookies.txt con SAPISID, la app muestra "Modo invitado" en vez de fingir que la sesion sigue activa.
+
+### Rendimiento
+
+- Windows: el tema ya no se recarga en bucle al escribir config.ini (el consumo de CPU del proceso bajo de mas de 300 s a ~7 s por minuto).
+
 ## 2.3.8 (2026-12-09)
 
 ### Interfaz

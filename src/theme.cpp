@@ -91,10 +91,14 @@ AppTheme::AppTheme(QObject *parent) : QObject(parent)
             m_lotusAccent = QStringLiteral("violet");
     }
 
+    // Only watch EXTERNAL palette files. The app writes its own config.ini
+    // on every cfgSet (volume, offset, session...); watching it reloaded the
+    // palette on each write, which re-evaluated every QML binding and made
+    // the interface lag badly. In-app theme changes already call
+    // setInterfaceStyle()/setLotusAccent() directly.
     m_watchFiles = {
         QDir::homePath() + "/.local/state/quickshell/user/generated/app-palette.json",
         QDir::homePath() + "/.local/state/quickshell/user/generated/colors.json",
-        AppPaths::configFile(),
     };
 
     // Coalesce the burst of file/directory events a palette regeneration

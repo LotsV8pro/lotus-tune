@@ -2676,17 +2676,16 @@ void Catalog::savePlaylistCache()
 
 bool Catalog::ytmLoggedIn() const
 {
-    if (m_loginState == QLatin1String("ok"))
-        return true;
-    // YouTube already said no to the stored cookies: sending them again
-    // would only break the lists (see m_sessionRejected).
-    if (m_sessionRejected)
-        return false;
-
-    // Light check: is there a SAPISID cookie in cookies.txt?
+    // The cookies file is the ONLY source of truth. An update can leave a
+    // stale "ok" state (or a ytm_session.json) while cookies.txt is gone:
+    // without this check the app shows "Sesión iniciada" with no real
+    // session, and every YTM call fails silently.
     QFile f(cookieFile());
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (m_loginState == QLatin1String("ok"))
+            const_cast<Catalog *>(this)->m_loginState.clear();
         return false;
+    }
     const QList<QByteArray> lines = f.readAll().split('\n');
     for (const QByteArray &line : lines) {
         if (line.startsWith('#') || line.trimmed().isEmpty())
@@ -2695,10 +2694,18 @@ bool Catalog::ytmLoggedIn() const
         if (cols.size() >= 7) {
             const QByteArray name = cols.at(5).trimmed();
             if (name == "SAPISID" || name == "__Secure-3PAPISID"
-                || name == "__Secure-1PAPISID")
+                || name == "__Secure-1PAPISID") {
+                // YouTube already rejected these cookies: do not claim a
+                // session just because the file has a SAPISID.
+                if (m_sessionRejected)
+                    return false;
                 return true;
+            }
         }
     }
+    // The file exists but has no session: a stale "ok" must not survive.
+    if (m_loginState == QLatin1String("ok"))
+        const_cast<Catalog *>(this)->m_loginState.clear();
     return false;
 }
 
